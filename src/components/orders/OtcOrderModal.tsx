@@ -9,6 +9,7 @@ import { CustomerFundingSummaryInline } from "./CustomerFundingSummaryInline";
 import { saveDefaultOtcHandler, getDefaultOtcHandler, clearDefaultOtcHandler } from "../../utils/otcHandlerPreference";
 import { useTranslation } from "react-i18next";
 import type { Account, Order, OrderStatus } from "../../types";
+import { accountsForPicker } from "../../utils/accounts/accountDormant";
 import {
   useGetCustomerFundingBalancesQuery,
   useGetCustomerLedgerBalanceQuery,
@@ -569,7 +570,7 @@ const OtcOrderForm = ({
         >
           <option value="">{t("orders.from")}</option>
           {currencies
-            .filter((c) => Boolean(c.active) && c.code !== otcForm.toCurrency)
+            .filter((c) => Boolean(c.active))
             .map((c) => (
               <option key={c.id} value={c.code}>
                 {c.code}
@@ -597,7 +598,7 @@ const OtcOrderForm = ({
         >
           <option value="">{t("orders.to")}</option>
           {currencies
-            .filter((c) => Boolean(c.active) && c.code !== otcForm.fromCurrency)
+            .filter((c) => Boolean(c.active))
             .map((c) => (
               <option key={c.id} value={c.code}>
                 {c.code}
@@ -850,7 +851,7 @@ const OtcOrderForm = ({
               <option value="">
                 {t("orders.selectAccount")} ({otcForm.fromCurrency})
               </option>
-              {accounts
+              {accountsForPicker(accounts, [receipt.accountId])
                 .filter((a) => a.currencyCode === otcForm.fromCurrency)
                 .map((acc) => (
                   <option key={acc.id} value={acc.id}>
@@ -969,7 +970,7 @@ const OtcOrderForm = ({
               <option value="">
                 {t("orders.selectAccount")} ({otcForm.toCurrency})
               </option>
-              {accounts
+              {accountsForPicker(accounts, [payment.accountId])
                 .filter((a) => a.currencyCode === otcForm.toCurrency)
                 .map((acc) => (
                   <option key={acc.id} value={acc.id}>
@@ -1055,7 +1056,7 @@ const OtcOrderForm = ({
               <option value="">
                 {t("orders.selectAccount")} ({otcProfitCurrency})
               </option>
-              {accounts
+              {accountsForPicker(accounts, [otcProfitAccountId])
                 .filter((a) => a.currencyCode === otcProfitCurrency)
                 .map((acc) => (
                   <option key={acc.id} value={acc.id}>
@@ -1176,7 +1177,7 @@ const OtcOrderForm = ({
               <option value="">
                 {t("orders.selectAccount")} ({otcServiceChargeCurrency})
               </option>
-              {accounts
+              {accountsForPicker(accounts, [otcServiceChargeAccountId])
                 .filter((a) => a.currencyCode === otcServiceChargeCurrency)
                 .map((acc) => (
                   <option key={acc.id} value={acc.id}>

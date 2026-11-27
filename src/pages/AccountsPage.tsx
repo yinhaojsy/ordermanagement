@@ -1,4 +1,4 @@
-import { useState, type FormEvent, useEffect, useRef } from "react";
+import { useState, type FormEvent, useEffect, useMemo, useRef } from "react";
 import { useTranslation } from "react-i18next";
 import Badge from "../components/common/Badge";
 import SectionCard from "../components/common/SectionCard";
@@ -17,6 +17,7 @@ import {
   useDeleteAccountMutation,
   useAddFundsMutation,
   useWithdrawFundsMutation,
+  useSetAccountDormantMutation,
   useGetAccountTransactionsQuery,
   useClearAllTransactionLogsMutation,
   useGetProfitCalculationsQuery,
@@ -28,6 +29,8 @@ import {
   useUpdateCurrencyMutation,
 } from "../services/api";
 import { formatDate } from "../utils/format";
+import { isDormantAccount } from "../utils/accounts/accountDormant";
+import type { Account } from "../types";
 import { useAppSelector } from "../app/hooks";
 import { hasActionPermission } from "../utils/permissions";
 import { useProfitSummary } from "../hooks/useProfitSummary";
@@ -52,7 +55,7 @@ const formatCurrency = (amount: number, currencyCode: string) => {
 export default function AccountsPage() {
   const { t } = useTranslation();
   const authUser = useAppSelector((s) => s.auth.user);
-  const { data: accounts = [], isLoading: isLoadingAccounts, refetch: refetchAccounts } = useGetAccountsQuery();
+  const { data: accounts = [], isLoading: isLoadingAccounts, refetch: refetchAccounts } = useGetAccountsQuery({ includeDormant: true });
   const { data: summary = [], isLoading: isLoadingSummary } = useGetAccountsSummaryQuery();
   const { data: currencies = [], refetch: refetchCurrencies } = useGetCurrenciesQuery();
   const [createAccount, { isLoading: isCreating }] = useCreateAccountMutation();
@@ -61,6 +64,7 @@ export default function AccountsPage() {
   const [deleteAccount, { isLoading: isDeleting }] = useDeleteAccountMutation();
   const [addFunds] = useAddFundsMutation();
   const [withdrawFunds] = useWithdrawFundsMutation();
+  const [setAccountDormant, { isLoading: isSettingDormant }] = useSetAccountDormantMutation();
   const { data: calculations = [] } = useGetProfitCalculationsQuery();
   const { data: accountsDisplaySetting } = useGetSettingQuery("accountsDisplayType");
   const [setSetting] = useSetSettingMutation();
@@ -91,6 +95,7 @@ export default function AccountsPage() {
   const [poolColorForm, setPoolColorForm] = useState({ displayBgColor: "", displayTextColor: "" });
   const [fundsModalAccountId, setFundsModalAccountId] = useState<number | null>(null);
   const [fundsModalType, setFundsModalType] = useState<"add" | "withdraw" | null>(null);
+  const [dormantModal, setDormantModal] = useState<{ account: Account; step: "confirm" | "choose" } | null>(null);
   const [transactionsModalAccountId, setTransactionsModalAccountId] = useState<number | null>(null);
   const [exportModalOpen, setExportModalOpen] = useState(false);
   const [importModalOpen, setImportModalOpen] = useState(false);
@@ -359,6 +364,25 @@ export default function AccountsPage() {
   };
 
 
+  const openDormantModal = (account: Account) => {
+    const hasBalance = Math.abs(Number(account.balance) || 0) >= 0.0000001;
+    setDormantModal({ account, step: hasBalance ? "choose" : "confirm" });
+  };
+
+  const applyDormant = async (balanceAction: "keep" | "destroy") => {
+    if (!dormantModal) return;
+    try {
+      await setAccountDormant({ id: dormantModal.account.id, balanceAction }).unwrap();
+      setDormantModal(null);
+    } catch (error: any) {
+      setAlertModal({
+        isOpen: true,
+        message: error?.data?.message || t("accounts.errorSettingDormant"),
+        type: "error",
+      });
+    }
+  };
+
   const openFundsModal = (accountId: number, type: "add" | "withdraw") => {
     setFundsModalAccountId(accountId);
     setFundsModalType(type);
@@ -445,9 +469,13 @@ export default function AccountsPage() {
   }, [fundsModalAccountId]);
 
   // Use shared hook for profit summary calculation
+  const activeAccounts = useMemo(
+    () => accounts.filter((account) => !isDormantAccount(account)),
+    [accounts],
+  );
   const profitSummary = useProfitSummary(
     displayType === "profit" ? defaultCalculationDetails : undefined,
-    accounts,
+    activeAccounts,
     currencies,
     depositTotalsData?.currencies ?? [],
   );
@@ -975,7 +1003,9 @@ export default function AccountsPage() {
         ) : (
           <div className="space-y-4">
             {Object.entries(accountsByCurrencyMap).map(([currencyCode, currencyAccounts]) => {
-              const totalBalance = currencyAccounts.reduce((sum, acc) => sum + acc.balance, 0);
+              const activeInPool = currencyAccounts.filter((account) => !isDormantAccount(account));
+              const dormantInPool = currencyAccounts.filter((account) => isDormantAccount(account));
+              const totalBalance = activeInPool.reduce((sum, acc) => sum + acc.balance, 0);
               const currency = currencies.find((c) => c.code === currencyCode);
               const isEditingPoolColor = poolColorEditCode === currencyCode;
               return (
@@ -1027,7 +1057,7 @@ export default function AccountsPage() {
                         {formatCurrency(totalBalance, currencyCode)}
                       </div>
                       <div className="text-xs text-slate-500">
-                        {currencyAccounts.length} {t("accounts.accounts")}
+                        {activeInPool.length} {t("accounts.accounts")}
                       </div>
                     </div>
                   </div>
@@ -1132,8 +1162,10 @@ export default function AccountsPage() {
                         </tr>
                       </thead>
                       <tbody>
-                        {currencyAccounts.map((account) => (
-                          <tr key={account.id} className="border-b border-slate-100">
+                        {[...activeInPool, ...dormantInPool].map((account) => {
+                          const dormant = isDormantAccount(account);
+                          return (
+                          <tr key={account.id} className={`border-b border-slate-100 ${dormant ? "bg-slate-50" : ""}`}>
                             {isBatchDeleteMode && (
                               <td className="py-2">
                                 <input
@@ -1155,6 +1187,7 @@ export default function AccountsPage() {
                               </td>
                             )}
                             <td className="py-2 font-semibold">
+                              <span className="inline-flex items-center gap-2">
                               {(() => {
                                 const effectiveBg = account.displayBgColor || currency?.accountPoolDisplayBgColor;
                                 const effectiveText = account.displayBgColor
@@ -1169,6 +1202,10 @@ export default function AccountsPage() {
                                   </span>
                                 ) : account.name;
                               })()}
+                              {dormant && (
+                                <Badge tone="slate">{t("accounts.dormant")}</Badge>
+                              )}
+                              </span>
                             </td>
                             <td className="py-2">
                               <span className={`font-semibold ${
@@ -1182,25 +1219,37 @@ export default function AccountsPage() {
                                 <div className="flex gap-2 text-sm">
                                   {hasActionPermission(authUser, "updateAccount") && (
                                     <>
-                                      <button
-                                        className="text-blue-600 hover:text-blue-700"
-                                        onClick={() => openFundsModal(account.id, "add")}
-                                      >
-                                        {t("accounts.addFunds")}
-                                      </button>
-                                      <button
-                                        className="text-amber-600 hover:text-amber-700"
-                                        onClick={() => openFundsModal(account.id, "withdraw")}
-                                      >
-                                        {t("accounts.withdrawFunds")}
-                                      </button>
-                                      <button
-                                        type="button"
-                                        className="text-amber-600 hover:text-amber-700"
-                                        onClick={() => startEdit(account.id)}
-                                      >
-                                        {t("common.edit")}
-                                      </button>
+                                      {!dormant && (
+                                        <>
+                                          <button
+                                            className="text-blue-600 hover:text-blue-700"
+                                            onClick={() => openFundsModal(account.id, "add")}
+                                          >
+                                            {t("accounts.addFunds")}
+                                          </button>
+                                          <button
+                                            className="text-amber-600 hover:text-amber-700"
+                                            onClick={() => openFundsModal(account.id, "withdraw")}
+                                          >
+                                            {t("accounts.withdrawFunds")}
+                                          </button>
+                                          <button
+                                            type="button"
+                                            className="text-amber-600 hover:text-amber-700"
+                                            onClick={() => startEdit(account.id)}
+                                          >
+                                            {t("common.edit")}
+                                          </button>
+                                          <button
+                                            type="button"
+                                            className="text-slate-600 hover:text-slate-800"
+                                            onClick={() => openDormantModal(account)}
+                                            disabled={isSettingDormant}
+                                          >
+                                            {t("accounts.setDormant")}
+                                          </button>
+                                        </>
+                                      )}
                                       <button
                                         className="text-rose-600 hover:text-rose-700"
                                         onClick={() => handleDeleteClick(account.id)}
@@ -1222,7 +1271,8 @@ export default function AccountsPage() {
                               </td>
                             )}
                           </tr>
-                        ))}
+                          );
+                        })}
                       </tbody>
                     </table>
                   </div>
@@ -1671,6 +1721,61 @@ export default function AccountsPage() {
         type={alertModal.type || "error"}
         onClose={() => setAlertModal({ isOpen: false, message: "", type: "error" })}
       />
+
+      <ConfirmModal
+        isOpen={dormantModal?.step === "confirm"}
+        message={
+          dormantModal
+            ? t("accounts.confirmSetDormant", { name: dormantModal.account.name })
+            : ""
+        }
+        confirmText={t("accounts.setDormant")}
+        onConfirm={() => applyDormant("keep")}
+        onCancel={() => setDormantModal(null)}
+      />
+
+      {dormantModal?.step === "choose" && (
+        <div className="fixed inset-0 z-[9000] flex items-center justify-center bg-black/50 p-4">
+          <div className="w-full max-w-md rounded-2xl border border-slate-200 bg-white p-6 shadow-xl">
+            <h2 className="text-lg font-semibold text-slate-900">{t("accounts.dormantBalanceTitle")}</h2>
+            <p className="mt-2 text-sm text-slate-600">
+              {t("accounts.dormantBalanceMessage", {
+                name: dormantModal.account.name,
+                balance: formatCurrency(dormantModal.account.balance, dormantModal.account.currencyCode),
+              })}
+            </p>
+            <div className="mt-4 space-y-3">
+              <button
+                type="button"
+                disabled={isSettingDormant}
+                onClick={() => applyDormant("keep")}
+                className="w-full rounded-lg border border-slate-300 px-4 py-3 text-left hover:bg-slate-50 disabled:opacity-60"
+              >
+                <div className="font-semibold text-slate-900">{t("accounts.dormantKeepBalance")}</div>
+                <div className="mt-1 text-xs text-slate-500">{t("accounts.dormantKeepBalanceHint")}</div>
+              </button>
+              <button
+                type="button"
+                disabled={isSettingDormant}
+                onClick={() => applyDormant("destroy")}
+                className="w-full rounded-lg border border-rose-200 px-4 py-3 text-left hover:bg-rose-50 disabled:opacity-60"
+              >
+                <div className="font-semibold text-rose-700">{t("accounts.dormantDestroyBalance")}</div>
+                <div className="mt-1 text-xs text-slate-500">{t("accounts.dormantDestroyBalanceHint")}</div>
+              </button>
+            </div>
+            <div className="mt-4 flex justify-end">
+              <button
+                type="button"
+                onClick={() => setDormantModal(null)}
+                className="rounded-lg border border-slate-300 px-4 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50"
+              >
+                {t("common.cancel")}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       <ConfirmModal
         isOpen={batchDeleteConfirmModal.isOpen}

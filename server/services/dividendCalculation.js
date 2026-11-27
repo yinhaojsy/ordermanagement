@@ -761,6 +761,9 @@ export function payDividendPerson({ calculationId, personId, payments, userId })
     if (!account) {
       throw Object.assign(new Error(`Account #${accountId} not found`), { status: 404 });
     }
+    if (Number(account.dormant) === 1) {
+      throw Object.assign(new Error("This account is dormant and cannot be used"), { status: 400 });
+    }
     const inTarget = convertToTarget(amount, account.currencyCode);
     if (inTarget === null) {
       throw Object.assign(

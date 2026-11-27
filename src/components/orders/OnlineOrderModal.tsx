@@ -112,7 +112,7 @@ export default function OnlineOrderModal({
             >
               <option value="">{t("orders.from")}</option>
               {currencies
-                .filter((currency) => Boolean(currency.active) && currency.code !== form.toCurrency)
+                .filter((currency) => Boolean(currency.active))
                 .map((currency) => (
                   <option key={currency.id} value={currency.code}>
                     {currency.code}
@@ -142,7 +142,7 @@ export default function OnlineOrderModal({
             >
               <option value="">{t("orders.to")}</option>
               {currencies
-                .filter((currency) => Boolean(currency.active) && currency.code !== form.fromCurrency)
+                .filter((currency) => Boolean(currency.active))
                 .map((currency) => (
                   <option key={currency.id} value={currency.code}>
                     {currency.code}

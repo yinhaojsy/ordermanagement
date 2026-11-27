@@ -120,7 +120,15 @@ export function CustomerDepositPoolsSection({ variant }: Props) {
   );
 }
 
-export function CustomerDepositDashboardCard() {
+export function CustomerDepositDashboardCard({
+  labelFontSize = 14,
+  valueFontSize = 20,
+  metaFontSize = 14,
+}: {
+  labelFontSize?: number;
+  valueFontSize?: number;
+  metaFontSize?: number;
+} = {}) {
   const { t } = useTranslation();
   const {
     data,
@@ -135,8 +143,8 @@ export function CustomerDepositDashboardCard() {
   if (isLoading) {
     return (
       <div className="rounded-xl border border-slate-200 bg-white px-4 py-3 shadow-sm">
-        <div className="text-sm text-slate-600">{t("profit.totalCustomerDeposit")}</div>
-        <div className="mt-1.5 text-xl font-semibold text-slate-300">—</div>
+        <div className="text-slate-600" style={{ fontSize: labelFontSize }}>{t("profit.totalCustomerDeposit")}</div>
+        <div className="mt-1.5 font-semibold text-slate-300" style={{ fontSize: valueFontSize }}>—</div>
       </div>
     );
   }
@@ -147,8 +155,8 @@ export function CustomerDepositDashboardCard() {
   if (totalConverted == null || !targetCurrency) {
     return (
       <div className="rounded-xl border border-slate-200 bg-white px-4 py-3 shadow-sm">
-        <div className="text-sm text-slate-600">{t("profit.totalCustomerDeposit")}</div>
-        <div className="mt-1.5 text-xl font-semibold text-slate-300">—</div>
+        <div className="text-slate-600" style={{ fontSize: labelFontSize }}>{t("profit.totalCustomerDeposit")}</div>
+        <div className="mt-1.5 font-semibold text-slate-300" style={{ fontSize: valueFontSize }}>—</div>
       </div>
     );
   }
@@ -165,12 +173,12 @@ export function CustomerDepositDashboardCard() {
         onClick={() => openSidebar(null)}
         className="rounded-xl border-2 border-indigo-300 bg-indigo-50 px-4 py-3 text-left shadow-sm transition-colors hover:border-indigo-400 hover:bg-indigo-100/80"
       >
-        <div className="text-sm text-indigo-800">{t("profit.totalCustomerDeposit")}</div>
-        <div className="mt-1.5 text-xl font-semibold tabular-nums leading-tight text-indigo-950">
+        <div className="text-indigo-800" style={{ fontSize: labelFontSize }}>{t("profit.totalCustomerDeposit")}</div>
+        <div className="mt-1.5 font-semibold tabular-nums leading-tight text-indigo-950" style={{ fontSize: valueFontSize }}>
           {fmtDashboard(totalConverted)}
-          <span className="ml-1 text-sm font-medium text-indigo-700">{targetCurrency}</span>
+          <span className="ml-1 font-medium text-indigo-700" style={{ fontSize: metaFontSize }}>{targetCurrency}</span>
           {data.hasUnknownRate ? (
-            <span className="ml-1 text-sm font-medium text-amber-600">*</span>
+            <span className="ml-1 font-medium text-amber-600" style={{ fontSize: metaFontSize }}>*</span>
           ) : null}
         </div>
       </button>

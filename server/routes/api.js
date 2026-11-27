@@ -122,6 +122,7 @@ import {
   deleteAccount,
   addFunds,
   withdrawFunds,
+  setAccountDormant,
   getAccountTransactions,
   clearAllTransactionLogs,
   getAccountReferences,
@@ -490,6 +491,7 @@ protectedRouter.get("/accounts/:id/references", section("accounts"), getAccountR
 protectedRouter.post("/accounts", section("accounts"), action("createAccount"), createAccount);
 protectedRouter.put("/accounts/:id", section("accounts"), action("updateAccount"), updateAccount);
 protectedRouter.delete("/accounts/:id", section("accounts"), action("deleteAccount"), deleteAccount);
+protectedRouter.post("/accounts/:id/dormant", section("accounts"), action("updateAccount"), setAccountDormant);
 protectedRouter.post("/accounts/:id/add-funds", section("accounts"), action("updateAccount"), addFunds);
 protectedRouter.post("/accounts/:id/withdraw-funds", section("accounts"), action("updateAccount"), withdrawFunds);
 protectedRouter.get("/accounts/:id/transactions", section("accounts"), getAccountTransactions);

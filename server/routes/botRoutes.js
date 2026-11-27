@@ -22,6 +22,22 @@ const verifyBotAuth = (req, res, next) => {
   next();
 };
 
+function rejectDormantBotAccount(res, accountId) {
+  if (!accountId) return false;
+  const row = db.prepare("SELECT dormant FROM accounts WHERE id = ?").get(accountId);
+  if (Number(row?.dormant) === 1) {
+    res.status(400).json({ error: "Account is dormant" });
+    return true;
+  }
+  return false;
+}
+
+function findNamedBotAccount(name, currencyCode) {
+  return db.prepare(
+    "SELECT id, dormant FROM accounts WHERE name = ? AND currencyCode = ?",
+  ).get(name, currencyCode);
+}
+
 // Apply auth middleware to all bot routes
 router.use(verifyBotAuth);
 
@@ -371,19 +387,20 @@ router.post('/expenses', (req, res) => {
     let finalAccountId = accountId;
     
     if (!finalAccountId && accountName) {
-      const account = db.prepare(
-        'SELECT id FROM accounts WHERE name = ? AND currencyCode = ?'
-      ).get(accountName, currencyCode);
+      const account = findNamedBotAccount(accountName, currencyCode);
       
       if (account) {
+        if (Number(account.dormant) === 1) {
+          return res.status(400).json({ error: "Account is dormant" });
+        }
         finalAccountId = account.id;
       }
     }
     
     if (!finalAccountId) {
-      // Use first available account for this currency
+      // Use first available active account for this currency
       const account = db.prepare(
-        'SELECT id FROM accounts WHERE currencyCode = ? LIMIT 1'
+        'SELECT id FROM accounts WHERE currencyCode = ? AND COALESCE(dormant, 0) = 0 LIMIT 1'
       ).get(currencyCode);
       
       if (!account) {
@@ -394,6 +411,8 @@ router.post('/expenses', (req, res) => {
       
       finalAccountId = account.id;
     }
+
+    if (rejectDormantBotAccount(res, finalAccountId)) return;
     
     // Create expense
     const stmt = db.prepare(`
@@ -585,21 +604,23 @@ router.post('/transfers', (req, res) => {
     let finalToAccountId = toAccountId;
     
     if (!finalFromAccountId && fromAccountName) {
-      const account = db.prepare(
-        'SELECT id FROM accounts WHERE name = ? AND currencyCode = ?'
-      ).get(fromAccountName, currencyCode);
+      const account = findNamedBotAccount(fromAccountName, currencyCode);
       
       if (account) {
+        if (Number(account.dormant) === 1) {
+          return res.status(400).json({ error: "Account is dormant" });
+        }
         finalFromAccountId = account.id;
       }
     }
     
     if (!finalToAccountId && toAccountName) {
-      const account = db.prepare(
-        'SELECT id FROM accounts WHERE name = ? AND currencyCode = ?'
-      ).get(toAccountName, currencyCode);
+      const account = findNamedBotAccount(toAccountName, currencyCode);
       
       if (account) {
+        if (Number(account.dormant) === 1) {
+          return res.status(400).json({ error: "Account is dormant" });
+        }
         finalToAccountId = account.id;
       }
     }
@@ -614,6 +635,10 @@ router.post('/transfers', (req, res) => {
       return res.status(400).json({ 
         error: 'Source and destination accounts must be different' 
       });
+    }
+
+    if (rejectDormantBotAccount(res, finalFromAccountId) || rejectDormantBotAccount(res, finalToAccountId)) {
+      return;
     }
     
     // Create transfer

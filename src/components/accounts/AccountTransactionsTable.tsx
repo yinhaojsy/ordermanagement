@@ -23,23 +23,26 @@ export function AccountTransactionsTable({ account, transactions }: Props) {
         </tr>
       </thead>
       <tbody>
-        {transactions.map((transaction) => (
+        {transactions.map((transaction) => {
+          const isDormantNote = transaction.type === "dormant";
+          const isAdd = transaction.type === "add";
+          return (
           <tr key={transaction.id} className="border-b border-slate-100">
             <td className="whitespace-nowrap py-2 pr-3">{formatDate(transaction.createdAt)}</td>
             <td className="py-2 pr-3">
-              <Badge tone={transaction.type === "add" ? "emerald" : "rose"}>
-                {transaction.type === "add" ? t("accounts.add") : t("accounts.withdraw")}
+              <Badge tone={isDormantNote ? "slate" : isAdd ? "emerald" : "rose"}>
+                {isDormantNote ? t("accounts.dormant") : isAdd ? t("accounts.add") : t("accounts.withdraw")}
               </Badge>
             </td>
             <td
               className={`whitespace-nowrap py-2 pr-3 font-semibold ${
-                transaction.type === "add" ? "text-emerald-600" : "text-rose-600"
+                isDormantNote ? "text-slate-600" : isAdd ? "text-emerald-600" : "text-rose-600"
               }`}
             >
-              {transaction.type === "add" ? "+" : "-"}
+              {isDormantNote ? "" : isAdd ? "+" : "-"}
               {transaction.amount.toLocaleString("en-US", {
                 minimumFractionDigits: 2,
-                maximumFractionDigits: 2,
+                maximumFractionDigits: 8,
               })}{" "}
               {account.currencyCode}
             </td>
@@ -47,7 +50,8 @@ export function AccountTransactionsTable({ account, transactions }: Props) {
               {translateAccountTransactionDescription(transaction.description || "-", t)}
             </td>
           </tr>
-        ))}
+          );
+        })}
         {transactions.length === 0 && (
           <tr>
             <td className="py-4 text-sm text-slate-500" colSpan={4}>

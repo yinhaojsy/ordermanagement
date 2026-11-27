@@ -8,6 +8,7 @@ import {
 } from "../utils/accountAccess.js";
 import { scheduleCacheSync } from "../services/cacheSyncBroadcast.js";
 import { parseOptionalRecordId } from "../utils/importRecordId.js";
+import { isImportRequest, rejectDormantAccount, rejectDormantAccountChange } from "../utils/accountDormant.js";
 
 export const listTransfers = (req, res) => {
   const {
@@ -333,6 +334,9 @@ export const createTransfer = async (req, res, next) => {
     if (!toAccount) {
       return res.status(404).json({ message: "To account not found" });
     }
+    if (!isImportRequest(req)) {
+      if (rejectDormantAccount(res, fromAccountId) || rejectDormantAccount(res, toAccountId)) return;
+    }
     if (!requireAccountAccess(req, res, "transfer.account", fromAccountId, "You do not have access to use this transfer account")) {
       return;
     }
@@ -653,6 +657,8 @@ export const updateTransfer = async (req, res, next) => {
     if (!fromAccount || !toAccount) {
       return res.status(404).json({ message: "Account not found" });
     }
+    if (rejectDormantAccountChange(res, finalFromAccountId, existingTransfer.fromAccountId)) return;
+    if (rejectDormantAccountChange(res, finalToAccountId, existingTransfer.toAccountId)) return;
     if (!requireAccountAccess(req, res, "transfer.account", finalFromAccountId, "You do not have access to use this transfer account")) {
       return;
     }

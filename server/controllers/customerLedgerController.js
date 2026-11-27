@@ -296,7 +296,12 @@ export const createLedgerEntry = (req, res, next) => {
       return res.status(404).json({ message: "Currency not found" });
     }
 
-    validateLedgerAccount(accountIdNum, currencyCode);
+    try {
+      validateLedgerAccount(accountIdNum, currencyCode);
+    } catch (err) {
+      if (err.status) return res.status(err.status).json({ message: err.message });
+      throw err;
+    }
 
     const finalEntryDate = entryDate ? new Date(entryDate).toISOString() : now;
     const txDescription = buildLedgerAccountDescription(
@@ -418,7 +423,14 @@ export const updateLedgerEntry = (req, res, next) => {
       return res.status(404).json({ message: "Customer not found" });
     }
 
-    validateLedgerAccount(accountIdNum, finalCurrency);
+    try {
+      validateLedgerAccount(accountIdNum, finalCurrency, {
+        allowDormant: Number(accountIdNum) === Number(existing.accountId),
+      });
+    } catch (err) {
+      if (err.status) return res.status(err.status).json({ message: err.message });
+      throw err;
+    }
 
     const txDescription = buildLedgerAccountDescription(
       customer.name,

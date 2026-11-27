@@ -18,8 +18,8 @@ export function sanitizeSheetName(name: string, used: Set<string>): string {
 function transactionToRow(account: Account, tx: AccountTransaction) {
   return {
     Date: formatDate(tx.createdAt),
-    Type: tx.type === "add" ? "Add" : "Withdraw",
-    Amount: tx.type === "add" ? tx.amount : -tx.amount,
+    Type: tx.type === "dormant" ? "Dormant" : tx.type === "add" ? "Add" : "Withdraw",
+    Amount: tx.type === "add" ? tx.amount : tx.type === "dormant" ? tx.amount : -tx.amount,
     Currency: account.currencyCode,
     Description: tx.description || "-",
   };

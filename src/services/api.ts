@@ -1494,10 +1494,13 @@ export const api = createApi({
         return [{ type: "Order", id: "LIST" }, { type: "Account", id: "LIST" }];
       },
     }),
-    getAccounts: builder.query<Account[], { scope?: string } | void>({
+    getAccounts: builder.query<Account[], { scope?: string; includeDormant?: boolean } | void>({
       query: (arg) => {
         const params = new URLSearchParams();
-        if (arg?.scope) params.set("scope", arg.scope);
+        if (arg && typeof arg === "object") {
+          if (arg.scope) params.set("scope", arg.scope);
+          if (arg.includeDormant) params.set("includeDormant", "true");
+        }
         const qs = params.toString();
         return qs ? `accounts?${qs}` : "accounts";
       },
@@ -1701,6 +1704,22 @@ export const api = createApi({
         { type: "Account", id: "LIST" },
       ],
     }),
+    setAccountDormant: builder.mutation<
+      Account,
+      { id: number; balanceAction: "keep" | "destroy" }
+    >({
+      query: ({ id, balanceAction }) => ({
+        url: `accounts/${id}/dormant`,
+        method: "POST",
+        body: { balanceAction },
+      }),
+      invalidatesTags: (_res, _err, { id }) => [
+        { type: "Account", id },
+        { type: "Account", id: "LIST" },
+        { type: "Account", id: "MONTHLY_STATS" },
+        { type: "ProfitCalculation", id: "LIST" },
+      ],
+    }),
     getAccountTransactions: builder.query<AccountTransaction[], number>({
       query: (id) => `accounts/${id}/transactions`,
       providesTags: (_res, _err, id) => [{ type: "Account", id }],
@@ -1762,6 +1781,7 @@ export const api = createApi({
           if (body.transactionFee !== undefined) formData.append("transactionFee", String(body.transactionFee));
           if (body.createdBy !== undefined) formData.append("createdBy", String(body.createdBy));
           if (body.entryDate) formData.append("entryDate", body.entryDate);
+          if (body.isImported) formData.append("isImported", "true");
           return { url: "transfers", method: "POST", body: formData };
         }
         return { url: "transfers", method: "POST", body };
@@ -1913,6 +1933,7 @@ export const api = createApi({
           if (body.createdBy !== undefined) {
             formData.append("createdBy", String(body.createdBy));
           }
+          if (body.isImported) formData.append("isImported", "true");
           return {
             url: "expenses",
             method: "POST",
@@ -2872,6 +2893,7 @@ export const {
   useDeleteAccountMutation,
   useAddFundsMutation,
   useWithdrawFundsMutation,
+  useSetAccountDormantMutation,
   useGetAccountTransactionsQuery,
   useClearAllTransactionLogsMutation,
   useGetTransfersQuery,

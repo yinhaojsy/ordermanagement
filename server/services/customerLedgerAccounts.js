@@ -383,7 +383,7 @@ export function buildLedgerAccountDescription(customerName, ledgerType, amount, 
   return base;
 }
 
-export function validateLedgerAccount(accountId, currencyCode) {
+export function validateLedgerAccount(accountId, currencyCode, { allowDormant = false } = {}) {
   const account = db.prepare("SELECT * FROM accounts WHERE id = ?;").get(accountId);
   if (!account) {
     const err = new Error("Account not found");
@@ -392,6 +392,11 @@ export function validateLedgerAccount(accountId, currencyCode) {
   }
   if (account.currencyCode !== currencyCode) {
     const err = new Error("Account currency must match the ledger entry currency");
+    err.status = 400;
+    throw err;
+  }
+  if (!allowDormant && Number(account.dormant) === 1) {
+    const err = new Error("This account is dormant and cannot be used");
     err.status = 400;
     throw err;
   }

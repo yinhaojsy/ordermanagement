@@ -2,6 +2,7 @@ import React, { useMemo } from "react";
 import type { Account, Order, ReceiptFundedFrom } from "../../types";
 import { useGetCustomerFundingBalancesQuery } from "../../services/api";
 import { OrderLineBalanceField } from "./NewOrderModal";
+import { accountsForPicker } from "../../utils/accounts/accountDormant";
 
 const PREPAID_EPSILON = 0.005;
 
@@ -210,7 +211,7 @@ export const ServiceChargeSection: React.FC<ServiceChargeSectionProps> = ({
               required
             >
               <option value="">{t("orders.selectAccount")}</option>
-              {accounts
+              {accountsForPicker(accounts, [serviceChargeAccountId])
                 .filter((acc) => acc.currencyCode === serviceChargeCurrency)
                 .map((account) => (
                   <option key={account.id} value={account.id}>

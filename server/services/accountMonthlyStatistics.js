@@ -56,6 +56,8 @@ export function getAccountMonthlyStatistics({
     paramPrefix: "accountAccess",
   });
 
+  conditions.push("COALESCE(a.dormant, 0) = 0");
+
   const whereClause = conditions.length > 0 ? `WHERE ${conditions.join(" AND ")}` : "";
   const accounts = db
     .prepare(

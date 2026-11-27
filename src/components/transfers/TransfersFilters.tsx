@@ -3,6 +3,7 @@ import { useTranslation } from "react-i18next";
 import Badge from "../common/Badge";
 import { SearchableSelect } from "../common/SearchableSelect";
 import { formatAccountSelectLabel } from "../../utils/accounts/accountDisplay";
+import { accountsForPicker } from "../../utils/accounts/accountDormant";
 import type { DatePreset } from "../../types/orders";
 import type { Tag, User, Account, Currency } from "../../types";
 import type { TransferFilters } from "../../hooks/transfers/useTransfersFilters";
@@ -160,7 +161,7 @@ export function TransfersFilters({
           <SearchableSelect
             value={filters.fromAccountId}
             onChange={(value) => onFilterChange('fromAccountId', value)}
-            options={accounts}
+            options={accountsForPicker(accounts)}
             getOptionLabel={formatAccountSelectLabel}
             placeholder={t("transfers.selectFromAccount")}
             label={t("transfers.fromAccount")}
@@ -171,7 +172,7 @@ export function TransfersFilters({
           <SearchableSelect
             value={filters.toAccountId}
             onChange={(value) => onFilterChange('toAccountId', value)}
-            options={accounts}
+            options={accountsForPicker(accounts)}
             getOptionLabel={formatAccountSelectLabel}
             placeholder={t("transfers.selectToAccount")}
             label={t("transfers.toAccount")}

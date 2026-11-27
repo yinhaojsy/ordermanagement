@@ -14,6 +14,7 @@ import {
 } from "../utils/accountAccess.js";
 import { scheduleCacheSync } from "../services/cacheSyncBroadcast.js";
 import { parseOptionalRecordId } from "../utils/importRecordId.js";
+import { isImportRequest, rejectDormantAccount, rejectDormantAccountChange } from "../utils/accountDormant.js";
 
 export const listExpenses = (req, res) => {
   const {
@@ -321,6 +322,7 @@ export const createExpense = async (req, res, next) => {
     if (!account) {
       return res.status(404).json({ message: "Account not found" });
     }
+    if (!isImportRequest(req) && rejectDormantAccount(res, accountIdNum)) return;
     if (!requireAccountAccess(req, res, "expense.account", accountIdNum)) {
       return;
     }
@@ -597,6 +599,7 @@ export const updateExpense = (req, res, next) => {
       }
       finalAccountId = accountIdNum;
     }
+    if (rejectDormantAccountChange(res, finalAccountId, existingExpense.accountId)) return;
     
     const accountChanged = accountId !== undefined && accountId !== existingExpense.accountId;
     

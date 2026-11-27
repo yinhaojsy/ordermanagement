@@ -1,8 +1,7 @@
-import { useMemo, useState, useEffect } from "react";
+import { useMemo, useState, useEffect, useRef } from "react";
 import { useTranslation } from "react-i18next";
 import { useNavigate } from "react-router-dom";
 import { useAppSelector } from "../app/hooks";
-import { hasSectionAccess } from "../utils/permissions";
 import {
   DndContext,
   closestCenter,
@@ -34,6 +33,222 @@ import {
 import { useProfitSummary } from "../hooks/useProfitSummary";
 import type { Account } from "../types";
 import { OrderStatus } from "../types";
+
+const FONT_MIN = 10;
+const FONT_MAX = 32;
+const FONT_DEFAULT = 14;
+const COLUMN_MIN = 2;
+const COLUMN_MAX = 8;
+const COLUMN_DEFAULT = 5;
+
+type DashboardDisplay = {
+  fontSize: number;
+  columns: number;
+};
+
+type DashboardTextScale = {
+  label: number;
+  value: number;
+  meta: number;
+  section: number;
+  count: number;
+};
+
+function clampFontSize(value: number) {
+  return Math.min(FONT_MAX, Math.max(FONT_MIN, Math.round(value)));
+}
+
+function textScale(fontSize: number): DashboardTextScale {
+  return {
+    label: fontSize,
+    value: Math.round(fontSize * (20 / 14)),
+    meta: fontSize,
+    section: fontSize,
+    count: Math.max(10, fontSize - 2),
+  };
+}
+
+function loadDisplay(key: string): DashboardDisplay {
+  const fallback = { fontSize: FONT_DEFAULT, columns: COLUMN_DEFAULT };
+  try {
+    const saved = localStorage.getItem(key);
+    if (!saved) return fallback;
+    const parsed = JSON.parse(saved) as {
+      fontSize?: unknown;
+      textSize?: unknown;
+      columns?: unknown;
+    };
+    const rawFont = Number(parsed.fontSize);
+    const fontSize = Number.isFinite(rawFont)
+      ? clampFontSize(rawFont)
+      : parsed.textSize === "sm"
+        ? 12
+        : parsed.textSize === "lg"
+          ? 16
+          : FONT_DEFAULT;
+    const rawColumns = Number(parsed.columns);
+    const columns = Number.isFinite(rawColumns)
+      ? Math.min(COLUMN_MAX, Math.max(COLUMN_MIN, Math.round(rawColumns)))
+      : COLUMN_DEFAULT;
+    return { fontSize, columns };
+  } catch {
+    return fallback;
+  }
+}
+
+function useNarrowScreen() {
+  const [narrow, setNarrow] = useState(
+    () => typeof window !== "undefined" && window.matchMedia("(max-width: 639px)").matches
+  );
+
+  useEffect(() => {
+    const mq = window.matchMedia("(max-width: 639px)");
+    const onChange = () => setNarrow(mq.matches);
+    onChange();
+    mq.addEventListener("change", onChange);
+    return () => mq.removeEventListener("change", onChange);
+  }, []);
+
+  return narrow;
+}
+
+function DashboardDisplayMenu({
+  fontSize,
+  columns,
+  onFontSize,
+  onColumns,
+}: {
+  fontSize: number;
+  columns: number;
+  onFontSize: (fontSize: number) => void;
+  onColumns: (columns: number) => void;
+}) {
+  const { t } = useTranslation();
+  const [open, setOpen] = useState(false);
+  const [fontDraft, setFontDraft] = useState(String(fontSize));
+  const ref = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    setFontDraft(String(fontSize));
+  }, [fontSize]);
+
+  useEffect(() => {
+    if (!open) return;
+    function onPointerDown(event: MouseEvent) {
+      if (ref.current && !ref.current.contains(event.target as Node)) setOpen(false);
+    }
+    function onKey(event: KeyboardEvent) {
+      if (event.key === "Escape") setOpen(false);
+    }
+    document.addEventListener("mousedown", onPointerDown);
+    document.addEventListener("keydown", onKey);
+    return () => {
+      document.removeEventListener("mousedown", onPointerDown);
+      document.removeEventListener("keydown", onKey);
+    };
+  }, [open]);
+
+  function commitFontDraft(raw: string) {
+    const value = Number(raw);
+    if (!Number.isFinite(value)) {
+      setFontDraft(String(fontSize));
+      return;
+    }
+    onFontSize(clampFontSize(value));
+  }
+
+  return (
+    <div className="relative z-30" ref={ref}>
+      <button
+        type="button"
+        onClick={() => setOpen((value) => !value)}
+        className="inline-flex items-center rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-sm font-medium text-slate-700 shadow-sm hover:bg-slate-50"
+        aria-expanded={open}
+        aria-haspopup="dialog"
+      >
+        {t("dashboard.display")}
+      </button>
+      {open && (
+        <div
+          role="dialog"
+          aria-label={t("dashboard.display")}
+          className="absolute right-0 z-20 mt-2 w-72 rounded-xl border border-slate-200 bg-white p-3 shadow-lg"
+        >
+          <div className="flex items-center justify-between gap-2">
+            <div className="text-xs font-medium uppercase tracking-wide text-slate-500">
+              {t("dashboard.textSize")}
+            </div>
+            <div className="flex items-center gap-1">
+              <input
+                type="number"
+                min={FONT_MIN}
+                max={FONT_MAX}
+                value={fontDraft}
+                onChange={(event) => {
+                  const raw = event.target.value;
+                  setFontDraft(raw);
+                  const value = Number(raw);
+                  if (raw !== "" && Number.isFinite(value) && value >= FONT_MIN && value <= FONT_MAX) {
+                    onFontSize(Math.round(value));
+                  }
+                }}
+                onBlur={() => commitFontDraft(fontDraft)}
+                onKeyDown={(event) => {
+                  if (event.key === "Enter") {
+                    event.currentTarget.blur();
+                  }
+                }}
+                aria-label={t("dashboard.textSize")}
+                className="w-14 rounded-md border border-slate-200 px-1.5 py-1 text-right text-sm tabular-nums text-slate-800"
+              />
+              <span className="text-xs text-slate-500">px</span>
+            </div>
+          </div>
+          <input
+            type="range"
+            min={FONT_MIN}
+            max={FONT_MAX}
+            step={1}
+            value={fontSize}
+            onChange={(event) => onFontSize(Number(event.target.value))}
+            aria-label={t("dashboard.textSize")}
+            className="mt-3 h-1.5 w-full cursor-pointer accent-slate-900"
+          />
+          <div className="mt-1 flex justify-between text-[10px] text-slate-400">
+            <span>{FONT_MIN}</span>
+            <span>{FONT_MAX}</span>
+          </div>
+          <div className="mt-3 text-xs font-medium uppercase tracking-wide text-slate-500">
+            {t("dashboard.columns")}
+          </div>
+          <p className="mt-1 text-xs text-slate-500">{t("dashboard.columnsHint")}</p>
+          <div className="mt-2 flex items-center justify-between gap-2">
+            <button
+              type="button"
+              disabled={columns <= COLUMN_MIN}
+              onClick={() => onColumns(columns - 1)}
+              className="h-8 w-8 rounded-lg border border-slate-200 text-slate-700 hover:bg-slate-50 disabled:opacity-40"
+              aria-label={t("dashboard.fewerColumns")}
+            >
+              −
+            </button>
+            <span className="text-sm font-semibold tabular-nums text-slate-800">{columns}</span>
+            <button
+              type="button"
+              disabled={columns >= COLUMN_MAX}
+              onClick={() => onColumns(columns + 1)}
+              className="h-8 w-8 rounded-lg border border-slate-200 text-slate-700 hover:bg-slate-50 disabled:opacity-40"
+              aria-label={t("dashboard.moreColumns")}
+            >
+              +
+            </button>
+          </div>
+          <p className="mt-3 text-[11px] leading-snug text-slate-400">{t("dashboard.displaySavedLocally")}</p>
+        </div>
+      )}
+    </div>
+  );
+}
 
 // ── Shared SVG icons ─────────────────────────────────────────────────────────
 
@@ -79,7 +294,17 @@ function ChevronIcon({ open }: { open: boolean }) {
 
 // ── Sortable account card ────────────────────────────────────────────────────
 
-function SortableAccountCard({ account }: { account: Account }) {
+function SortableAccountCard({
+  account,
+  nameSize,
+  valueSize,
+  metaSize,
+}: {
+  account: Account;
+  nameSize: number;
+  valueSize: number;
+  metaSize: number;
+}) {
   const { attributes, listeners, setNodeRef, transform, transition, isDragging } =
     useSortable({ id: account.id });
 
@@ -96,23 +321,24 @@ function SortableAccountCard({ account }: { account: Account }) {
     >
       <div className="flex items-start justify-between gap-2">
         <div className="min-w-0">
-          <div className="text-sm font-semibold text-slate-800 truncate">
+          <div className="font-semibold text-slate-800 truncate" style={{ fontSize: nameSize }}>
             {account.name}
           </div>
           <div
-            className={`mt-1 text-xl font-semibold leading-tight ${
+            className={`mt-1 font-semibold leading-tight ${
               account.balance < 0
                 ? "text-red-600"
                 : account.balance > 0
                   ? "text-emerald-600"
                   : "text-slate-800"
             }`}
+            style={{ fontSize: valueSize }}
           >
             {account.balance.toLocaleString("en-US", {
               minimumFractionDigits: 2,
               maximumFractionDigits: 2,
             })}{" "}
-            <span className="text-sm font-medium text-slate-500">
+            <span className="font-medium text-slate-500" style={{ fontSize: metaSize }}>
               {account.currencyCode}
             </span>
           </div>
@@ -138,11 +364,15 @@ function SortableCurrencyPool({
   currencyName,
   accounts,
   onReorderAccounts,
+  columns,
+  text,
 }: {
   currencyCode: string;
   currencyName?: string;
   accounts: Account[];
   onReorderAccounts: (currencyCode: string, newOrder: Account[]) => void;
+  columns: number;
+  text: DashboardTextScale;
 }) {
   const [expanded, setExpanded] = useState(true);
 
@@ -202,17 +432,18 @@ function SortableCurrencyPool({
           className="flex-1 flex items-center justify-between gap-3 min-w-0"
         >
           <div className="flex items-center gap-3 min-w-0">
-            <span className="font-semibold text-slate-800 text-sm">
+            <span className="font-semibold text-slate-800" style={{ fontSize: text.label }}>
               {currencyName ? `${currencyName} (${currencyCode})` : currencyCode}
             </span>
             <span
-              className={`text-sm whitespace-nowrap font-medium ${
+              className={`whitespace-nowrap font-medium ${
                 totalBalance < 0
                   ? "text-red-600"
                   : totalBalance > 0
                     ? "text-emerald-600"
                     : "text-slate-500"
               }`}
+              style={{ fontSize: text.meta }}
             >
               {totalBalance.toLocaleString("en-US", {
                 minimumFractionDigits: 2,
@@ -220,7 +451,10 @@ function SortableCurrencyPool({
               })}{" "}
               {currencyCode}
             </span>
-            <span className="text-xs text-slate-400 bg-slate-200 rounded-full px-2 py-0.5 flex-shrink-0">
+            <span
+              className="text-slate-400 bg-slate-200 rounded-full px-2 py-0.5 flex-shrink-0"
+              style={{ fontSize: text.count }}
+            >
               {accounts.length}
             </span>
           </div>
@@ -240,9 +474,18 @@ function SortableCurrencyPool({
               items={accounts.map((a) => a.id)}
               strategy={rectSortingStrategy}
             >
-              <div className="grid gap-3 grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5">
+              <div
+                className="grid gap-3"
+                style={{ gridTemplateColumns: `repeat(${columns}, minmax(0, 1fr))` }}
+              >
                 {accounts.map((account) => (
-                  <SortableAccountCard key={account.id} account={account} />
+                  <SortableAccountCard
+                    key={account.id}
+                    account={account}
+                    nameSize={text.label}
+                    valueSize={text.value}
+                    metaSize={text.meta}
+                  />
                 ))}
               </div>
             </SortableContext>
@@ -259,11 +502,6 @@ export default function DashboardPage() {
   const { t } = useTranslation();
   const navigate = useNavigate();
   const userId = useAppSelector((s) => s.auth.user?.id);
-  const user = useAppSelector((s) => s.auth.user);
-  const canViewReports =
-    hasSectionAccess(user, "dashboard") ||
-    hasSectionAccess(user, "accounts") ||
-    hasSectionAccess(user, "profit");
 
   const { data: currencies = [] } = useGetCurrenciesQuery();
   const { data: customersData } = useGetCustomerOptionsQuery();
@@ -319,6 +557,22 @@ export default function DashboardPage() {
   useEffect(() => {
     localStorage.setItem(accountOrderKey, JSON.stringify(accountOrders));
   }, [accountOrders, accountOrderKey]);
+
+  const displayKey = `dashboard_display_${userId ?? "anon"}`;
+  const [display, setDisplay] = useState<DashboardDisplay>(() => loadDisplay(displayKey));
+  const displayKeyRef = useRef(displayKey);
+  const narrow = useNarrowScreen();
+  const text = textScale(display.fontSize);
+  const accountColumns = narrow ? Math.min(display.columns, COLUMN_MIN) : display.columns;
+
+  useEffect(() => {
+    if (displayKeyRef.current !== displayKey) {
+      displayKeyRef.current = displayKey;
+      setDisplay(loadDisplay(displayKey));
+      return;
+    }
+    localStorage.setItem(displayKey, JSON.stringify(display));
+  }, [display, displayKey]);
 
   const orders = ordersData?.orders ?? [];
   const totalOrders = ordersData?.total ?? 0;
@@ -404,17 +658,29 @@ export default function DashboardPage() {
 
   return (
     <div className="space-y-6">
+      <div className="flex justify-end">
+        <DashboardDisplayMenu
+          fontSize={display.fontSize}
+          columns={display.columns}
+          onFontSize={(fontSize) => setDisplay((prev) => ({ ...prev, fontSize }))}
+          onColumns={(columns) => setDisplay((prev) => ({ ...prev, columns }))}
+        />
+      </div>
       <div className="grid gap-4 grid-cols-2 lg:grid-cols-3 xl:grid-cols-6">
         <StatCard
           label={t("dashboard.totalOrders")}
           value={stats.orders}
           tone="amber"
+          labelFontSize={text.label}
+          valueFontSize={text.value}
           onClick={() => navigate("/orders")}
         />
         <StatCard
           label={t("dashboard.pendingOrders")}
           value={stats.saved}
           tone="amber"
+          labelFontSize={text.label}
+          valueFontSize={text.value}
           onClick={() =>
             navigate("/orders", {
               state: { initialFilters: { status: "saved" as OrderStatus } },
@@ -425,6 +691,8 @@ export default function DashboardPage() {
           label={t("dashboard.completedOrders")}
           value={stats.completed}
           tone="emerald"
+          labelFontSize={text.label}
+          valueFontSize={text.value}
           onClick={() =>
             navigate("/orders", {
               state: { initialFilters: { status: "completed" as OrderStatus } },
@@ -435,6 +703,8 @@ export default function DashboardPage() {
           label={t("dashboard.cancelledOrders")}
           value={stats.cancelled}
           tone="rose"
+          labelFontSize={text.label}
+          valueFontSize={text.value}
           onClick={() =>
             navigate("/orders", {
               state: { initialFilters: { status: "cancelled" as OrderStatus } },
@@ -451,48 +721,42 @@ export default function DashboardPage() {
                   : "border-slate-200 bg-white"
             }`}
           >
-            <div className="text-sm text-slate-600">{t("dashboard.totalProfit")}</div>
+            <div className="text-slate-600" style={{ fontSize: text.label }}>{t("dashboard.totalProfit")}</div>
             <div
-              className={`mt-1.5 text-xl font-semibold tabular-nums leading-tight ${
+              className={`mt-1.5 font-semibold tabular-nums leading-tight ${
                 profitSummary.totalProfit > 0
                   ? "text-emerald-600"
                   : profitSummary.totalProfit < 0
                     ? "text-red-600"
                     : "text-slate-800"
               }`}
+              style={{ fontSize: text.value }}
             >
               {profitSummary.totalProfit.toLocaleString("en-US", {
                 minimumFractionDigits: 0,
                 maximumFractionDigits: 0,
               })}
-              <span className="ml-1 text-sm font-medium text-slate-500">
+              <span className="ml-1 font-medium text-slate-500" style={{ fontSize: text.meta }}>
                 {profitSummary.targetCurrency}
               </span>
             </div>
           </div>
         ) : (
           <div className="rounded-xl border border-slate-200 bg-white px-4 py-3 shadow-sm">
-            <div className="text-sm text-slate-600">{t("dashboard.totalProfit")}</div>
-            <div className="mt-1.5 text-xl font-semibold text-slate-300">—</div>
+            <div className="text-slate-600" style={{ fontSize: text.label }}>{t("dashboard.totalProfit")}</div>
+            <div className="mt-1.5 font-semibold text-slate-300" style={{ fontSize: text.value }}>—</div>
           </div>
         )}
-        <CustomerDepositDashboardCard />
+        <CustomerDepositDashboardCard
+          labelFontSize={text.label}
+          valueFontSize={text.value}
+          metaFontSize={text.meta}
+        />
       </div>
-
-      {canViewReports && (
-        <button
-          type="button"
-          onClick={() => navigate("/reports/account-monthly")}
-          className="w-full rounded-xl border border-slate-200 bg-white px-5 py-4 text-left shadow-sm transition hover:border-blue-300 hover:bg-blue-50/40"
-        >
-          <div className="text-sm font-semibold text-slate-900">{t("dashboard.monthlyAccountReport")}</div>
-          <div className="mt-1 text-sm text-slate-600">{t("dashboard.monthlyAccountReportDesc")}</div>
-        </button>
-      )}
 
       {orderedPools.length > 0 && (
         <div className="space-y-3">
-          <h2 className="text-sm font-medium text-slate-500 uppercase tracking-wide">
+          <h2 className="font-medium text-slate-500 uppercase tracking-wide" style={{ fontSize: text.section }}>
             {t("dashboard.currencyPools")}
           </h2>
 
@@ -513,6 +777,8 @@ export default function DashboardPage() {
                     currencyName={pool.currencyName}
                     accounts={pool.accounts}
                     onReorderAccounts={handleAccountReorder}
+                    columns={accountColumns}
+                    text={text}
                   />
                 ))}
               </div>

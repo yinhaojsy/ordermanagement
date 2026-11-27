@@ -17,6 +17,12 @@ import {
 } from "../utils/accountAccess.js";
 import { scheduleCacheSync } from "../services/cacheSyncBroadcast.js";
 import { parseOptionalRecordId } from "../utils/importRecordId.js";
+import {
+  isImportRequest,
+  rejectDormantAccount,
+  rejectDormantAccountChange,
+  rejectDormantAccounts,
+} from "../utils/accountDormant.js";
 import { convertCurrency } from "../utils/currencyConversion.js";
 import {
   syncCustomerLedgerForCompletedOrder,
@@ -1389,6 +1395,7 @@ export const createOrder = async (req, res, next) => {
     const importedSellLegs = Array.isArray(sellLegs) ? sellLegs : [];
     const importedProfitLegs = Array.isArray(profitLegs) ? profitLegs : [];
     const importedServiceChargeLegs = Array.isArray(serviceChargeLegs) ? serviceChargeLegs : [];
+    delete orderData.isImported;
     const userId = getUserIdFromHeader(req);
     
     if (!userId) {
@@ -1519,6 +1526,20 @@ export const createOrder = async (req, res, next) => {
 
     if (sellAccount && (sellAccount.currencyCode || "").toUpperCase() !== (orderData.toCurrency || "").toUpperCase()) {
       return res.status(400).json({ message: "Sell account currency does not match toCurrency" });
+    }
+
+    if (!isImportRequest(req)) {
+      const dormantAccountIds = [
+        orderData.buyAccountId,
+        orderData.sellAccountId,
+        orderData.profitAccountId,
+        createOrderServiceChargeFunding?.accountId,
+        ...importedBuyLegs.map((leg) => leg?.accountId),
+        ...importedSellLegs.map((leg) => leg?.accountId),
+        ...importedProfitLegs.map((leg) => leg?.accountId),
+        ...importedServiceChargeLegs.map((leg) => leg?.accountId),
+      ];
+      if (rejectDormantAccounts(res, dormantAccountIds)) return;
     }
     
     if (recordId != null) {
@@ -1975,6 +1996,7 @@ export const updateOrder = async (req, res, next) => {
       if (!requireAccountAccess(req, res, "order.account", alwaysUpdatableUpdates.buyAccountId, "You do not have access to use this order account")) {
         return;
       }
+      if (rejectDormantAccountChange(res, alwaysUpdatableUpdates.buyAccountId, existingOrder.buyAccountId)) return;
     }
     if (alwaysUpdatableUpdates.sellAccountId !== undefined && alwaysUpdatableUpdates.sellAccountId !== null) {
       const sellAcc = db.prepare("SELECT id, currencyCode FROM accounts WHERE id = ?;").get(alwaysUpdatableUpdates.sellAccountId);
@@ -1987,17 +2009,20 @@ export const updateOrder = async (req, res, next) => {
       if (!requireAccountAccess(req, res, "order.account", alwaysUpdatableUpdates.sellAccountId, "You do not have access to use this order account")) {
         return;
       }
+      if (rejectDormantAccountChange(res, alwaysUpdatableUpdates.sellAccountId, existingOrder.sellAccountId)) return;
     }
 
     if (alwaysUpdatableUpdates.profitAccountId !== undefined && alwaysUpdatableUpdates.profitAccountId !== null) {
       if (!requireAccountAccess(req, res, "profit.account", alwaysUpdatableUpdates.profitAccountId, "You do not have access to use this profit account")) {
         return;
       }
+      if (rejectDormantAccountChange(res, alwaysUpdatableUpdates.profitAccountId, existingOrder.profitAccountId)) return;
     }
     if (alwaysUpdatableUpdates.serviceChargeAccountId !== undefined && alwaysUpdatableUpdates.serviceChargeAccountId !== null) {
       if (!requireAccountAccess(req, res, "serviceCharge.account", alwaysUpdatableUpdates.serviceChargeAccountId, "You do not have access to use this service charge account")) {
         return;
       }
+      if (rejectDormantAccountChange(res, alwaysUpdatableUpdates.serviceChargeAccountId, existingOrder.serviceChargeAccountId)) return;
     }
 
     // Handle profit and service charge - create drafts instead of directly updating
@@ -3045,6 +3070,7 @@ export const addReceipt = (req, res, next) => {
       ) {
         return;
       }
+      if (rejectDormantAccount(res, receiptAccountId)) return;
     }
 
     const stmt = db.prepare(
@@ -3472,6 +3498,7 @@ export const addPayment = (req, res, next) => {
       ) {
         return;
       }
+      if (rejectDormantAccount(res, paymentAccountId)) return;
     }
 
     const stmt = db.prepare(
@@ -3599,6 +3626,8 @@ export const updateReceipt = (req, res, next) => {
     } else {
       return res.status(400).json({ message: "Account ID is required for cash receipt" });
     }
+
+    if (rejectDormantAccountChange(res, accountIdToUse, existingReceipt.accountId)) return;
 
     db.prepare(
       `UPDATE order_receipts
@@ -3924,6 +3953,8 @@ export const updatePayment = (req, res, next) => {
       return res.status(400).json({ message: "Account ID is required for cash payment" });
     }
 
+    if (rejectDormantAccountChange(res, accountIdToUse, existingPayment.accountId)) return;
+
     db.prepare(
       `UPDATE order_payments
        SET imagePath = @imagePath, amount = @amount, accountId = @accountId, fundedFrom = @fundedFrom
@@ -4183,6 +4214,8 @@ export const updateProfit = (req, res, next) => {
       accountIdToUse = Number(accountId);
     }
 
+    if (rejectDormantAccountChange(res, accountIdToUse, existingProfit.accountId)) return;
+
     const profitAmount = amount !== undefined ? parseFloat(amount) : existingProfit.amount;
     const profitCurrency = currencyCode || existingProfit.currencyCode;
 
@@ -4415,6 +4448,7 @@ export const updateServiceCharge = (req, res, next) => {
       ) {
         return;
       }
+      if (rejectDormantAccountChange(res, funding.accountId, existingServiceCharge.accountId)) return;
     }
 
     db.prepare(
@@ -4581,6 +4615,7 @@ export const addProfitToOrder = async (req, res, next) => {
 
     const account = db.prepare("SELECT id FROM accounts WHERE id = ?;").get(Number(accountId));
     if (!account) return res.status(400).json({ message: "Account not found" });
+    if (rejectDormantAccount(res, accountId)) return;
 
     const result = db.prepare(
       `INSERT INTO order_profits (orderId, amount, currencyCode, accountId, status, createdAt)
@@ -4653,6 +4688,7 @@ export const addServiceChargeToOrder = async (req, res, next) => {
       ) {
         return;
       }
+      if (rejectDormantAccount(res, funding.accountId)) return;
     }
 
     const result = db.prepare(

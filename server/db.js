@@ -1582,6 +1582,9 @@ const migrateDatabase = () => {
     if (!accountColumnNames.includes("displayTextColor")) {
       db.prepare("ALTER TABLE accounts ADD COLUMN displayTextColor TEXT").run();
     }
+    if (!accountColumnNames.includes("dormant")) {
+      db.prepare("ALTER TABLE accounts ADD COLUMN dormant INTEGER NOT NULL DEFAULT 0").run();
+    }
 
     db.prepare(
       `CREATE TABLE IF NOT EXISTS order_changes (

@@ -147,7 +147,7 @@ export function useOrdersImportExport({
             serviceChargeCurrency: orderData.serviceChargeCurrency ?? undefined,
             serviceChargeAccountId: orderData.serviceChargeAccountId ?? undefined,
           };
-          await addOrder(apiOrderData).unwrap();
+          await addOrder({ ...apiOrderData, isImported: true }).unwrap();
           successCount++;
         } catch (error: any) {
           errors.push(`Order ${orderData.customerId}: ${error.message || "Unknown error"}`);

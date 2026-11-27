@@ -137,9 +137,9 @@ export default function OrdersPage() {
   const { data: currencies = [] } = useGetCurrenciesQuery();
   const currencyByCode = useCurrencyByCode();
   const { data: users = [] } = useGetUsersQuery();
-  const { data: orderAccounts = [] } = useGetAccountsQuery({ scope: "order.account" });
-  const { data: profitAccounts = [] } = useGetAccountsQuery({ scope: "profit.account" });
-  const { data: serviceChargeAccounts = [] } = useGetAccountsQuery({ scope: "serviceCharge.account" });
+  const { data: orderAccounts = [] } = useGetAccountsQuery({ scope: "order.account", includeDormant: true });
+  const { data: profitAccounts = [] } = useGetAccountsQuery({ scope: "profit.account", includeDormant: true });
+  const { data: serviceChargeAccounts = [] } = useGetAccountsQuery({ scope: "serviceCharge.account", includeDormant: true });
   const accounts = useMemo(() => {
     const byId = new Map<number, (typeof orderAccounts)[number]>();
     [

@@ -371,6 +371,8 @@ export interface OrderInput {
   tagIds?: number[];
   remarks?: string;
   orderDate?: string | null;
+  /** Restore path. Allows accounts that are already dormant. */
+  isImported?: boolean;
 }
 
 export interface Account {
@@ -382,6 +384,7 @@ export interface Account {
   createdAt: string;
   displayBgColor?: string | null;
   displayTextColor?: string | null;
+  dormant?: number | boolean;
 }
 
 export interface AccountSummary {
@@ -394,7 +397,7 @@ export interface AccountSummary {
 export interface AccountTransaction {
   id: number;
   accountId: number;
-  type: "add" | "withdraw";
+  type: "add" | "withdraw" | "subtract" | "dormant";
   amount: number;
   description?: string;
   createdAt: string;
@@ -529,6 +532,8 @@ export interface TransferInput {
   currencyCode?: string;
   createdAt?: string;
   entryDate?: string | null;
+  /** Restore path. Allows accounts that are already dormant. */
+  isImported?: boolean;
 }
 
 export type ExpenseType = 'expense' | 'income';
@@ -568,6 +573,8 @@ export interface ExpenseInput {
   currencyCode?: string;
   createdAt?: string;
   entryDate?: string | null;
+  /** Restore path. Allows accounts that are already dormant. */
+  isImported?: boolean;
 }
 
 export interface ExpenseChange {

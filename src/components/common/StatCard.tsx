@@ -13,11 +13,15 @@ export default function StatCard({
   value,
   tone = "slate",
   onClick,
+  labelFontSize = 14,
+  valueFontSize = 20,
 }: {
   label: string;
   value: string | number;
   tone?: Tone;
   onClick?: () => void;
+  labelFontSize?: number;
+  valueFontSize?: number;
 }) {
   const Component = onClick ? "button" : "div";
   return (
@@ -27,8 +31,11 @@ export default function StatCard({
         onClick ? "cursor-pointer transition-all hover:shadow-md hover:border-slate-300 active:scale-[0.98]" : ""
       }`}
     >
-      <div className="text-sm text-slate-600">{label}</div>
-      <div className={`mt-1.5 text-xl font-semibold tabular-nums leading-tight ${toneMap[tone]}`}>
+      <div className="text-slate-600" style={{ fontSize: labelFontSize }}>{label}</div>
+      <div
+        className={`mt-1.5 font-semibold tabular-nums leading-tight ${toneMap[tone]}`}
+        style={{ fontSize: valueFontSize }}
+      >
         {value}
       </div>
     </Component>

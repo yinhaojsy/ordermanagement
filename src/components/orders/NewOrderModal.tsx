@@ -165,7 +165,6 @@ type CurrencySelectorProps = {
   value: string;
   onChange: (v: string) => void;
   currencies: Currency[];
-  excludeCurrency: string;
   storageKey: string;
   t: (k: string) => string;
 };
@@ -175,7 +174,6 @@ function CurrencySelector({
   value,
   onChange,
   currencies,
-  excludeCurrency,
   storageKey,
   t,
 }: CurrencySelectorProps) {
@@ -216,9 +214,7 @@ function CurrencySelector({
   const [draggedCode, setDraggedCode] = useState<string | null>(null);
   const [dragOverCode, setDragOverCode] = useState<string | null>(null);
 
-  const availableCurrencies = useMemo(() => {
-    return currencies.filter((c) => c.code !== excludeCurrency);
-  }, [currencies, excludeCurrency]);
+  const availableCurrencies = useMemo(() => currencies, [currencies]);
 
   // Full sorted list: custom-ordered first, then remaining alphabetically
   const effectiveOrder = useMemo(() => {
@@ -691,7 +687,6 @@ export default function NewOrderModal({
                 value={fromCurrency}
                 onChange={setFromCurrency}
                 currencies={activeCurrencies}
-                excludeCurrency={toCurrency}
                 storageKey={userId ? `currency_order_from_user_${userId}` : "currency_order_from_guest"}
                 t={t}
               />
@@ -714,7 +709,6 @@ export default function NewOrderModal({
                 value={toCurrency}
                 onChange={setToCurrency}
                 currencies={activeCurrencies}
-                excludeCurrency={fromCurrency}
                 storageKey={userId ? `currency_order_to_user_${userId}` : "currency_order_to_guest"}
                 t={t}
               />

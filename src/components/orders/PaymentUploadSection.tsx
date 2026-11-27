@@ -1,6 +1,7 @@
 import React from "react";
 import type { UploadItem } from "../../hooks/orders/useViewOrderModal";
 import type { Account, Order } from "../../types";
+import { accountsForPicker } from "../../utils/accounts/accountDormant";
 
 interface PaymentUploadSectionProps {
   uploads: UploadItem[];
@@ -185,7 +186,7 @@ export const PaymentUploadSection: React.FC<PaymentUploadSectionProps> = ({
             <option value="">
               {t("orders.selectPaymentAccount")} ({currentOrder?.toCurrency || ""}) *
             </option>
-            {accounts
+            {accountsForPicker(accounts, [upload.accountId])
               .filter((acc) => acc.currencyCode === currentOrder?.toCurrency)
               .map((account) => {
                 const hasInsufficientBalance = currentOrder && account.balance < Number(upload.amount || 0);

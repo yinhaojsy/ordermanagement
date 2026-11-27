@@ -1,6 +1,7 @@
 import React from "react";
 import type { UploadItem } from "../../hooks/orders/useViewOrderModal";
 import type { Account, Order } from "../../types";
+import { accountsForPicker } from "../../utils/accounts/accountDormant";
 
 interface ReceiptUploadSectionProps {
   uploads: UploadItem[];
@@ -185,7 +186,7 @@ export const ReceiptUploadSection: React.FC<ReceiptUploadSectionProps> = ({
             <option value="">
               {t("orders.selectReceiptAccount")} ({currentOrder?.fromCurrency || ""}) *
             </option>
-            {accounts
+            {accountsForPicker(accounts, [upload.accountId])
               .filter((acc) => acc.currencyCode === currentOrder?.fromCurrency)
               .map((account) => (
                 <option key={account.id} value={account.id}>

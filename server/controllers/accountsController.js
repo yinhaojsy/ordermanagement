@@ -1,5 +1,6 @@
 import { db } from "../db.js";
 import { appendAccountAccessFilter } from "../utils/accountAccess.js";
+import { accountHasBalance, rejectDormantAccount } from "../utils/accountDormant.js";
 import { getUserIdFromHeader } from "../utils/auth.js";
 import { scheduleCacheSync } from "../services/cacheSyncBroadcast.js";
 
@@ -204,6 +205,11 @@ export const listAccounts = (req, res) => {
     paramPrefix: "accountAccess",
   });
 
+  const includeDormant = req.query?.includeDormant === "true" || req.query?.includeDormant === "1";
+  if (!includeDormant) {
+    conditions.push("COALESCE(a.dormant, 0) = 0");
+  }
+
   const whereClause = conditions.length > 0 ? `WHERE ${conditions.join(" AND ")}` : "";
   const rows = db
     .prepare(
@@ -230,6 +236,8 @@ export const getAccountsSummary = (req, res) => {
     paramPrefix: "accountAccess",
   });
 
+  conditions.push("COALESCE(a.dormant, 0) = 0");
+
   const whereClause = conditions.length > 0 ? `WHERE ${conditions.join(" AND ")}` : "";
   const rows = db
     .prepare(
@@ -255,6 +263,10 @@ export const getAccountsByCurrency = (req, res, next) => {
     const params = { currencyCode };
     const userId = getUserIdFromHeader(req);
     const scope = req.query?.scope ? String(req.query.scope) : "account.view";
+    const includeDormant = req.query?.includeDormant === "true" || req.query?.includeDormant === "1";
+    if (!includeDormant) {
+      conditions.push("COALESCE(a.dormant, 0) = 0");
+    }
 
     appendAccountAccessFilter({
       userId,
@@ -360,6 +372,7 @@ export const updateAccount = (req, res, next) => {
     if (!existing) {
       return res.status(404).json({ message: "Account not found" });
     }
+    if (rejectDormantAccount(res, id)) return;
 
     const nameChanged = name.trim().toLowerCase() !== existing.name.trim().toLowerCase();
     const balanceChanged = balance !== undefined && balance !== null && parseFloat(balance) !== existing.balance;
@@ -618,6 +631,78 @@ export const deleteAccount = (req, res, next) => {
   }
 };
 
+export const setAccountDormant = (req, res, next) => {
+  try {
+    const { id } = req.params;
+    const balanceAction = req.body?.balanceAction;
+    const account = db.prepare("SELECT * FROM accounts WHERE id = ?").get(id);
+    if (!account) {
+      return res.status(404).json({ message: "Account not found" });
+    }
+    if (Number(account.dormant) === 1) {
+      return res.status(400).json({ message: "Account is already dormant" });
+    }
+
+    const hasBalance = accountHasBalance(account.balance);
+    if (hasBalance && balanceAction !== "keep" && balanceAction !== "destroy") {
+      return res.status(400).json({ message: "Choose whether to keep or destroy the balance" });
+    }
+
+    const destroy = hasBalance && balanceAction === "destroy";
+    const destroyedAmount = destroy ? Math.abs(Number(account.balance)) : 0;
+    const destroyedLabel = destroyedAmount.toLocaleString("en-US", {
+      minimumFractionDigits: 2,
+      maximumFractionDigits: 8,
+    });
+    const apply = db.transaction(() => {
+      const createdAt = new Date().toISOString();
+      if (destroy) {
+        const type = Number(account.balance) > 0 ? "withdraw" : "add";
+        db.prepare("UPDATE accounts SET balance = 0, dormant = 1 WHERE id = ?").run(id);
+        db.prepare(
+          `INSERT INTO account_transactions (accountId, type, amount, description, createdAt)
+           VALUES (?, ?, ?, ?, ?)`,
+        ).run(
+          id,
+          type,
+          destroyedAmount,
+          `Balance cleared when account was set dormant (${destroyedLabel} ${account.currencyCode})`,
+          createdAt,
+        );
+      } else {
+        db.prepare("UPDATE accounts SET dormant = 1 WHERE id = ?").run(id);
+      }
+      db.prepare(
+        `INSERT INTO account_transactions (accountId, type, amount, description, createdAt)
+         VALUES (?, 'dormant', ?, ?, ?)`,
+      ).run(
+        id,
+        destroyedAmount,
+        destroy
+          ? `Account set dormant (destroyed ${destroyedLabel} ${account.currencyCode})`
+          : "Account set dormant",
+        createdAt,
+      );
+    });
+    apply();
+
+    const updated = db
+      .prepare(
+        `SELECT a.*, c.name as currencyName FROM accounts a
+         LEFT JOIN currencies c ON c.code = a.currencyCode
+         WHERE a.id = ?;`,
+      )
+      .get(id);
+    res.json(updated);
+    scheduleCacheSync({
+      scopes: ["accounts", "profitCalculations"],
+      accountIds: [Number(id)],
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
 export const addFunds = (req, res, next) => {
   try {
     const { id } = req.params;
@@ -631,6 +716,7 @@ export const addFunds = (req, res, next) => {
     if (!account) {
       return res.status(404).json({ message: "Account not found" });
     }
+    if (rejectDormantAccount(res, id)) return;
 
     const newBalance = account.balance + parseFloat(amount);
     
@@ -679,6 +765,7 @@ export const withdrawFunds = (req, res, next) => {
     if (!account) {
       return res.status(404).json({ message: "Account not found" });
     }
+    if (rejectDormantAccount(res, id)) return;
 
     const withdrawAmount = parseFloat(amount);
     const newBalance = account.balance - withdrawAmount;
@@ -722,7 +809,7 @@ export const getAccountTransactions = (req, res, next) => {
       .prepare(
         `SELECT * FROM account_transactions 
          WHERE accountId = ? 
-         ORDER BY createdAt DESC;`,
+         ORDER BY createdAt DESC, id DESC;`,
       )
       .all(id);
     res.json(rows);

@@ -1,5 +1,6 @@
 import React from "react";
 import type { Account, Order } from "../../types";
+import { accountsForPicker } from "../../utils/accounts/accountDormant";
 
 interface ProfitSectionProps {
   profitAmount: string;
@@ -119,7 +120,7 @@ export const ProfitSection: React.FC<ProfitSectionProps> = ({
             <option value="">
               {t("orders.selectAccount")}
             </option>
-            {accounts
+            {accountsForPicker(accounts, [profitAccountId])
               .filter((acc) => acc.currencyCode === profitCurrency)
               .map((account) => (
                 <option key={account.id} value={account.id}>

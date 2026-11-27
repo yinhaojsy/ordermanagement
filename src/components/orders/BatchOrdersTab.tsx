@@ -11,6 +11,7 @@ import {
   useUpdateOrderStatusMutation,
 } from "../../services/api";
 import { ORDER_RECEIPT_PAYMENT_TOLERANCE } from "../../utils/orders/orderAmountTolerance";
+import { accountsForPicker } from "../../utils/accounts/accountDormant";
 import FileUploadModal from "../common/FileUploadModal";
 
 type Row = {
@@ -320,15 +321,12 @@ export function BatchOrdersTab({ currencies, accounts, onDone, setAlertModal }: 
                   setRow(row.id, (r) => ({
                     ...r,
                     fromCurrency: v,
-                    toCurrency: v && v === r.toCurrency ? "" : r.toCurrency,
                     buyAccountId: "",
                   }));
                 }}
               >
                 <option value="">{t("orders.from")}</option>
-                {activeCurrencies
-                  .filter((c) => c.code !== row.toCurrency)
-                  .map((c) => (
+                {activeCurrencies.map((c) => (
                     <option key={c.code} value={c.code}>
                       {c.code}
                     </option>
@@ -342,15 +340,12 @@ export function BatchOrdersTab({ currencies, accounts, onDone, setAlertModal }: 
                   setRow(row.id, (r) => ({
                     ...r,
                     toCurrency: v,
-                    fromCurrency: v && v === r.fromCurrency ? "" : r.fromCurrency,
                     sellAccountId: "",
                   }));
                 }}
               >
                 <option value="">{t("orders.to")}</option>
-                {activeCurrencies
-                  .filter((c) => c.code !== row.fromCurrency)
-                  .map((c) => (
+                {activeCurrencies.map((c) => (
                     <option key={c.code} value={c.code}>
                       {c.code}
                     </option>
@@ -402,7 +397,7 @@ export function BatchOrdersTab({ currencies, accounts, onDone, setAlertModal }: 
                 onChange={(e) => setRow(row.id, (r) => ({ ...r, buyAccountId: e.target.value }))}
               >
                 <option value="">{t("orders.selectAccount")} ({t("orders.lineReceipt")})</option>
-                {accounts
+                {accountsForPicker(accounts, [row.buyAccountId])
                   .filter((a) => a.currencyCode === row.fromCurrency)
                   .map((a) => (
                     <option key={a.id} value={a.id}>
@@ -458,7 +453,7 @@ export function BatchOrdersTab({ currencies, accounts, onDone, setAlertModal }: 
                 onChange={(e) => setRow(row.id, (r) => ({ ...r, sellAccountId: e.target.value }))}
               >
                 <option value="">{t("orders.selectAccount")} ({t("orders.linePayment")})</option>
-                {accounts
+                {accountsForPicker(accounts, [row.sellAccountId])
                   .filter((a) => a.currencyCode === row.toCurrency)
                   .map((a) => (
                     <option key={a.id} value={a.id}>
@@ -521,7 +516,7 @@ export function BatchOrdersTab({ currencies, accounts, onDone, setAlertModal }: 
                     }
                   >
                     <option value="">{t("orders.selectAccount")} ({t("orders.serviceCharges")})</option>
-                    {accounts.map((a) => (
+                    {accountsForPicker(accounts, [row.serviceChargeAccountId]).map((a) => (
                       <option key={a.id} value={a.id}>
                         {a.name} ({a.currencyCode})
                       </option>

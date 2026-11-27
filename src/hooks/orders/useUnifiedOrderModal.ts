@@ -117,12 +117,6 @@ export function useUnifiedOrderModal(
   const amountsRef = useRef({ amountBuy, amountSell, rate, fromCurrency, toCurrency });
   amountsRef.current = { amountBuy, amountSell, rate, fromCurrency, toCurrency };
 
-  useEffect(() => {
-    if (fromCurrency && toCurrency && fromCurrency === toCurrency) {
-      setToCurrency("");
-    }
-  }, [fromCurrency, toCurrency]);
-
   const { data: orderDetails } = useGetOrderDetailsQuery(editingOrderId || 0, {
     skip: !editingOrderId,
   });

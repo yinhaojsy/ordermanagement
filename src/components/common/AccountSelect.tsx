@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useRef, useMemo } from "react";
 import type { Account } from "../../types";
+import { accountsForPicker } from "../../utils/accounts/accountDormant";
 
 // Helper function to format currency with proper number formatting
 const formatCurrency = (amount: number, currencyCode: string) => {
@@ -71,7 +72,7 @@ export function AccountSelect({
 
   // Filter accounts based on props
   const baseAvailableAccounts = useMemo(() => {
-    let filtered = accounts;
+    let filtered = accountsForPicker(accounts, [value]);
     
     if (filterByCurrency) {
       filtered = filtered.filter((a) => a.currencyCode === filterByCurrency);
@@ -82,7 +83,7 @@ export function AccountSelect({
     }
     
     return filtered;
-  }, [accounts, filterByCurrency, excludeAccountIds]);
+  }, [accounts, value, filterByCurrency, excludeAccountIds]);
 
   // Filter by search query
   const filteredAccounts = useMemo(() => {

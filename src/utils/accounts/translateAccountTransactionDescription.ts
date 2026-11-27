@@ -85,5 +85,23 @@ export function translateAccountTransactionDescription(desc: string, t: TFunctio
     return t("accounts.orderSell", { orderId: orderSellMatch[1] });
   }
 
+  const setDormantMatch = desc.match(/^Account set dormant(?: \(destroyed (.+)\))?$/);
+  if (setDormantMatch) {
+    const destroyed = setDormantMatch[1];
+    return destroyed
+      ? t("accounts.accountSetDormantDestroyed", { amount: destroyed })
+      : t("accounts.accountSetDormant");
+  }
+
+  const balanceClearedMatch = desc.match(
+    /^Balance cleared when account was set dormant(?: \((.+)\))?$/,
+  );
+  if (balanceClearedMatch) {
+    const detail = balanceClearedMatch[1];
+    return detail
+      ? `${t("accounts.balanceClearedDormant")} (${detail})`
+      : t("accounts.balanceClearedDormant");
+  }
+
   return desc;
 }

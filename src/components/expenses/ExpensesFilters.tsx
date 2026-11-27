@@ -3,6 +3,7 @@ import { useTranslation } from "react-i18next";
 import Badge from "../common/Badge";
 import { SearchableSelect } from "../common/SearchableSelect";
 import { formatAccountSelectLabel } from "../../utils/accounts/accountDisplay";
+import { accountsForPicker } from "../../utils/accounts/accountDormant";
 import type { DatePreset } from "../../types/orders";
 import type { Tag, User, Account, Currency } from "../../types";
 import type { ExpenseFilters } from "../../hooks/expenses/useExpensesFilters";
@@ -176,7 +177,7 @@ export function ExpensesFilters({
           <SearchableSelect
             value={filters.accountId}
             onChange={(value) => onFilterChange('accountId', value)}
-            options={accounts}
+            options={accountsForPicker(accounts)}
             getOptionLabel={formatAccountSelectLabel}
             placeholder={t("expenses.selectAccount")}
             label={t("expenses.account")}
