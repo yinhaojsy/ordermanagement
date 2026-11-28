@@ -33,13 +33,19 @@ export function authenticate(req, res, next) {
       return res.status(401).json({ message: "Invalid or expired token" });
     }
 
-    const user = db.prepare("SELECT id, email, role FROM users WHERE id = ?;").get(userId);
+    const user = db.prepare("SELECT id, email, role, isSuspended FROM users WHERE id = ?;").get(userId);
     if (!user) {
       return res.status(401).json({ message: "User not found" });
     }
+    if (user.isSuspended) {
+      return res.status(401).json({
+        message: "This account has been suspended. Please contact an administrator.",
+        code: "ACCOUNT_SUSPENDED",
+      });
+    }
 
     req.userId = userId;
-    req.user = user;
+    req.user = { id: user.id, email: user.email, role: user.role };
     next();
   } catch {
     return res.status(401).json({ message: "Invalid or expired token" });

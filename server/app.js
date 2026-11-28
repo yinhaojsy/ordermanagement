@@ -131,7 +131,7 @@ app.use((err, req, res, _next) => {
     // Check if it's a user deletion error
     if (req.path && req.path.includes('/users/')) {
       return res.status(400).json({ 
-        message: "Cannot delete user while they are assigned to existing orders. Please delete or reassign the orders first." 
+        message: "Cannot delete user while they are assigned to existing orders." 
       });
     }
     if (req.method === "DELETE" && req.path && /\/orders\/\d+/.test(req.path)) {

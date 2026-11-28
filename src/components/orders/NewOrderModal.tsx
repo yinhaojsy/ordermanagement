@@ -16,6 +16,7 @@ import FileUploadModal from "../common/FileUploadModal";
 import { CustomerFundingSummaryInline } from "./CustomerFundingSummaryInline";
 import { CustomerLedgerEntryIcon } from "../customers/CustomerLedgerEntryIcon";
 import { floorToDisplayAmount } from "../../utils/orders/orderAmountTolerance";
+import { selectableHandlers } from "../../utils/users/activeUsers";
 
 export type NewOrderViewerState = {
   isOpen: boolean;
@@ -30,7 +31,7 @@ type Props = {
   editingOrderId: number | null;
   customerName: string;
   setCustomerName: (v: string) => void;
-  users: { id: number; name: string; role?: string }[];
+  users: { id: number; name: string; role?: string; isSuspended?: boolean | number | null }[];
   handlerId: string;
   setHandlerId: (v: string) => void;
   userId?: number;
@@ -654,9 +655,7 @@ export default function NewOrderModal({
                   onChange={(e) => setHandlerId(e.target.value)}
                 >
                   <option value="">{t("orders.noHandler")}</option>
-                  {users
-                    .filter((u) => u.role !== "admin")
-                    .map((u) => (
+                  {selectableHandlers(users, editingOrderId ? handlerId : null).map((u) => (
                       <option key={u.id} value={u.id}>
                         {u.name}
                       </option>

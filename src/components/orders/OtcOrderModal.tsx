@@ -15,9 +15,10 @@ import {
   useGetCustomerLedgerBalanceQuery,
 } from "../../services/api";
 import { getStatusTone } from "../../utils/orders/orderFormatters";
+import { isUserSuspended, selectableHandlers } from "../../utils/users/activeUsers";
 
 type BasicEntity = { id: number; name: string };
-type UserEntity = { id: number; name: string; role?: string };
+type UserEntity = { id: number; name: string; role?: string; isSuspended?: boolean | number | null };
 type Currency = { id: number; code: string; active?: boolean | number };
 
 export type OtcFormState = {
@@ -485,6 +486,20 @@ const OtcOrderForm = ({
     }
   }, [otcEditingOrderId, otcOrderDetails]);
 
+  useEffect(() => {
+    if (!otcForm.handlerId) return;
+    const selected = users.find((user) => String(user.id) === otcForm.handlerId);
+    if (!selected || !isUserSuspended(selected)) return;
+    if (otcEditingOrderId) {
+      if (!originalHandlerId || originalHandlerId === otcForm.handlerId) return;
+    }
+    setOtcForm((prev) => (prev.handlerId === otcForm.handlerId ? { ...prev, handlerId: "" } : prev));
+    if (authUser?.id && defaultHandlerId === otcForm.handlerId) {
+      clearDefaultOtcHandler(authUser.id);
+      setDefaultHandlerId(null);
+    }
+  }, [users, otcForm.handlerId, otcEditingOrderId, originalHandlerId, authUser?.id, defaultHandlerId, setOtcForm]);
+
   // Handle handler change with warning for saved OTC orders
   const handleHandlerChange = (newHandlerId: string) => {
     const order = otcOrderDetails?.order;
@@ -680,7 +695,7 @@ const OtcOrderForm = ({
           required
         >
           <option value="">{t("orders.selectHandler")}</option>
-          {users.filter((user) => user.role !== "admin").map((user) => (
+          {selectableHandlers(users, otcEditingOrderId ? otcForm.handlerId : null).map((user) => (
             <option key={user.id} value={user.id}>
               {user.name}
             </option>

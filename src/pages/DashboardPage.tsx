@@ -32,6 +32,7 @@ import {
 } from "../services/api";
 import { useProfitSummary } from "../hooks/useProfitSummary";
 import type { Account } from "../types";
+import { isUserSuspended } from "../utils/users/activeUsers";
 import { OrderStatus } from "../types";
 
 const FONT_MIN = 10;
@@ -586,9 +587,9 @@ export default function DashboardPage() {
       cancelled: ordersArray.filter((o) => o.status === "cancelled").length,
       currencies: currencies.length,
       customers: customers.length,
-      users: users.length,
+      users: users.filter((user) => !isUserSuspended(user)).length,
     };
-  }, [orders, totalOrders, currencies.length, customers.length, users.length]);
+  }, [orders, totalOrders, currencies.length, customers.length, users]);
 
   // Build ordered pool list
   const orderedPools = useMemo(() => {

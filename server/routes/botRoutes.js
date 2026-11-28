@@ -1,6 +1,7 @@
 import { Router } from "express";
 import { db } from "../db.js";
 import { getBotReferenceRatesSheet } from "../controllers/referenceRatesController.js";
+import { suspendedHandlerBlock } from "../utils/userAuth.js";
 
 const router = Router();
 
@@ -93,6 +94,11 @@ router.post('/orders', (req, res) => {
     
     if (!finalCustomerId) {
       return res.status(400).json({ error: 'Customer name or ID required' });
+    }
+
+    const handlerBlock = suspendedHandlerBlock(handlerId);
+    if (handlerBlock) {
+      return res.status(handlerBlock.status).json({ error: handlerBlock.message });
     }
     
     // Create order

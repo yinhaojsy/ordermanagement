@@ -1,4 +1,5 @@
 import { createApi, fetchBaseQuery } from "@reduxjs/toolkit/query/react";
+import { setUser } from "../app/authSlice";
 import type {
   Currency,
   Customer,
@@ -104,6 +105,7 @@ const baseQuery: typeof rawBaseQuery = async (args, api, extraOptions) => {
       !url.includes("auth/reset-password")
     ) {
       localStorage.removeItem("auth_user");
+      api.dispatch(setUser(null));
     }
   }
   return result;
@@ -805,6 +807,27 @@ export const api = createApi({
         method: "DELETE",
       }),
       invalidatesTags: (_res, _err, id) => [
+        { type: "User", id },
+        { type: "User", id: "LIST" },
+      ],
+    }),
+    suspendUser: builder.mutation<User, number>({
+      query: (id) => ({
+        url: `users/${id}/suspend`,
+        method: "POST",
+      }),
+      invalidatesTags: (_res, _err, id) => [
+        { type: "User", id },
+        { type: "User", id: "LIST" },
+      ],
+    }),
+    reactivateUser: builder.mutation<User, { id: number; password: string }>({
+      query: ({ id, password }) => ({
+        url: `users/${id}/reactivate`,
+        method: "POST",
+        body: { password },
+      }),
+      invalidatesTags: (_res, _err, { id }) => [
         { type: "User", id },
         { type: "User", id: "LIST" },
       ],
@@ -2837,6 +2860,8 @@ export const {
   useAddUserMutation,
   useUpdateUserMutation,
   useDeleteUserMutation,
+  useSuspendUserMutation,
+  useReactivateUserMutation,
   useUpdateUserPreferencesMutation,
   useGetRolesQuery,
   useAddRoleMutation,

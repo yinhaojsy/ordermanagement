@@ -4,6 +4,7 @@ import Badge from "../common/Badge";
 import { SearchableSelect } from "../common/SearchableSelect";
 import type { OrderFilters, DatePreset } from "../../types/orders";
 import type { OrderStatus, Tag, Customer, User, Currency } from "../../types";
+import { isUserSuspended } from "../../utils/users/activeUsers";
 
 interface OrdersFiltersProps {
   filters: OrderFilters;
@@ -157,7 +158,13 @@ export function OrdersFilters({
           <SearchableSelect
             value={filters.handlerId}
             onChange={(value) => onFilterChange('handlerId', value)}
-            options={users.filter((user) => user.role !== "admin")}
+            options={users
+              .filter((user) => user.role !== "admin")
+              .map((user) =>
+                isUserSuspended(user)
+                  ? { ...user, name: `${user.name} (${t("users.accountSuspended")})` }
+                  : user,
+              )}
             placeholder={t("orders.selectHandler") || "Type to search handlers..."}
             label={t("orders.handler") || "Handler"}
             allOptionLabel={t("orders.all") || "All"}

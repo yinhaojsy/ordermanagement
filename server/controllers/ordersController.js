@@ -9,6 +9,7 @@ import {
   normalizeStoredImagePath,
 } from "../utils/fileStorage.js";
 import { getUserIdFromHeader } from "../utils/auth.js";
+import { suspendedHandlerBlock } from "../utils/userAuth.js";
 import { createNotification } from "../services/notification/notificationService.js";
 import { getUserPermissions, isAdmin, canModifyOrder, canEditAnyOrder, canPinOrders } from "../utils/orderPermissions.js";
 import {
@@ -1427,11 +1428,11 @@ export const createOrder = async (req, res, next) => {
       orderData.sellAccountId = null;
     }
 
-    if (orderData.handlerId !== undefined && orderData.handlerId !== null && orderData.handlerId !== "") {
-      const handler = db.prepare("SELECT id, name FROM users WHERE id = ?").get(orderData.handlerId);
-      if (!handler) {
-        return res.status(400).json({ message: "Handler not found" });
-      }
+    const handlerBlock = suspendedHandlerBlock(orderData.handlerId, undefined, {
+      allowSuspended: isImportRequest(req),
+    });
+    if (handlerBlock) {
+      return res.status(handlerBlock.status).json({ message: handlerBlock.message });
     }
 
     // Validate buy/sell accounts only if provided (allow creating pending orders without accounts)
@@ -2037,6 +2038,11 @@ export const updateOrder = async (req, res, next) => {
       serviceChargeFundedFrom,
       ...otherUpdates
     } = alwaysUpdatableUpdates;
+
+    const handlerBlock = suspendedHandlerBlock(otherUpdates.handlerId, existingOrder.handlerId);
+    if (handlerBlock) {
+      return res.status(handlerBlock.status).json({ message: handlerBlock.message });
+    }
     
     let profitDraftCreated = false;
     let serviceChargeDraftCreated = false;
@@ -2896,6 +2902,11 @@ export const processOrder = (req, res, next) => {
     if (!handlerId) {
       console.error("processOrder error: Handler ID is missing");
       return res.status(400).json({ message: "Handler ID is required" });
+    }
+
+    const handlerBlock = suspendedHandlerBlock(handlerId);
+    if (handlerBlock) {
+      return res.status(handlerBlock.status).json({ message: handlerBlock.message });
     }
 
     const existingOrder = db.prepare("SELECT id FROM orders WHERE id = ?").get(id);

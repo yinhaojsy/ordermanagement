@@ -68,6 +68,8 @@ import {
   listUsers,
   createUser,
   updateUser,
+  suspendUser,
+  reactivateUser,
   deleteUser,
   updateUserPreferences,
 } from "../controllers/usersController.js";
@@ -439,6 +441,8 @@ protectedRouter.delete("/customers/:id/ledger/:entryId", section("customers"), a
 protectedRouter.get("/users", requireAdmin, listUsers);
 protectedRouter.post("/users", requireAdmin, createUser);
 protectedRouter.put("/users/:id", requireAdmin, updateUser);
+protectedRouter.post("/users/:id/suspend", requireAdmin, suspendUser);
+protectedRouter.post("/users/:id/reactivate", requireAdmin, reactivateUser);
 protectedRouter.delete("/users/:id", requireAdmin, deleteUser);
 protectedRouter.patch("/users/:id/preferences", updateUserPreferences);
 

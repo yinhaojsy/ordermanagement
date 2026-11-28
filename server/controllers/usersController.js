@@ -82,6 +82,74 @@ export const updateUser = (req, res, next) => {
   }
 };
 
+export const suspendUser = (req, res, next) => {
+  try {
+    const { id } = req.params;
+    if (String(req.userId) === String(id)) {
+      return res.status(400).json({ message: "You cannot suspend your own account." });
+    }
+    const user = db.prepare("SELECT id, role FROM users WHERE id = ?;").get(id);
+    if (!user) {
+      return res.status(404).json({ message: "User not found" });
+    }
+    if (user.role === "admin") {
+      const { count } = db
+        .prepare("SELECT COUNT(*) as count FROM users WHERE role = 'admin' AND isSuspended = 0 AND id != ?;")
+        .get(id);
+      if (count === 0) {
+        return res.status(400).json({ message: "Cannot suspend the last active administrator." });
+      }
+    }
+    db.prepare(
+      `UPDATE users SET
+        isSuspended = 1,
+        password = NULL,
+        totpEnabled = 0,
+        totpSecret = NULL,
+        totpPendingSecret = NULL,
+        failedLoginAttempts = 0,
+        loginLockPhase = 0,
+        loginLockedUntil = NULL
+       WHERE id = ?;`,
+    ).run(id);
+    const row = db.prepare(`SELECT ${USER_SELECT_FIELDS} FROM users WHERE id = ?;`).get(id);
+    res.json(row);
+  } catch (error) {
+    next(error);
+  }
+};
+
+export const reactivateUser = (req, res, next) => {
+  try {
+    const { id } = req.params;
+    const password = String(req.body?.password || "");
+    if (password.length < 6) {
+      return res.status(400).json({ message: "A new password of at least 6 characters is required." });
+    }
+    const user = db.prepare("SELECT id, isSuspended FROM users WHERE id = ?;").get(id);
+    if (!user) {
+      return res.status(404).json({ message: "User not found" });
+    }
+    if (!user.isSuspended) {
+      return res.status(400).json({ message: "This user is not suspended." });
+    }
+    const hashed = bcrypt.hashSync(password, 10);
+    db.prepare(
+      `UPDATE users SET
+        isSuspended = 0,
+        password = ?,
+        failedLoginAttempts = 0,
+        loginLockPhase = 0,
+        loginLockedUntil = NULL
+       WHERE id = ?;`,
+    ).run(hashed, id);
+    const row = db.prepare(`SELECT ${USER_SELECT_FIELDS} FROM users WHERE id = ?;`).get(id);
+    res.json(row);
+  } catch (error) {
+    next(error);
+  }
+};
+
 export const updateUserPreferences = (req, res, next) => {
   try {
     const { id } = req.params;

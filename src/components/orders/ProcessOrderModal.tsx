@@ -2,6 +2,7 @@ import React, { type FormEvent } from "react";
 import { useTranslation } from "react-i18next";
 import type { ProcessOrderFormState } from "../../hooks/orders/useProcessOrderModal";
 import type { User } from "../../types";
+import { selectableHandlers } from "../../utils/users/activeUsers";
 
 interface ProcessOrderModalProps {
   isOpen: boolean;
@@ -64,7 +65,7 @@ export function ProcessOrderModal({
             required
           >
             <option value="">{t("orders.selectHandler")}</option>
-            {users.filter((user) => user.role !== "admin").map((user) => (
+            {selectableHandlers(users).map((user) => (
               <option value={user.id} key={user.id}>
                 {user.name}
               </option>

@@ -145,6 +145,8 @@ export interface User {
   password?: string | null;
   displayBgColor?: string | null;
   displayTextColor?: string | null;
+  /** 1 when the account is suspended and cannot sign in. */
+  isSuspended?: number | boolean;
 }
 
 export interface AuthResponse {

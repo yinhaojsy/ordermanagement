@@ -55,3 +55,27 @@ export function isEmailTakenByOtherUser(email, excludeUserId) {
   const row = db.prepare("SELECT id FROM users WHERE lower(email) = ?;").get(normalized);
   return Boolean(row && row.id !== excludeUserId);
 }
+
+export const SUSPENDED_HANDLER_MESSAGE =
+  "This user is suspended and cannot be assigned as a handler.";
+
+/** Block assigning a suspended user. Pass existingHandlerId to allow an order to keep its current handler. */
+export function suspendedHandlerBlock(handlerId, existingHandlerId, { allowSuspended = false } = {}) {
+  if (handlerId === undefined || handlerId === null || handlerId === "") return null;
+  const id = Number(handlerId);
+  if (!Number.isFinite(id) || id <= 0) {
+    return { status: 400, message: "Handler not found" };
+  }
+  if (
+    existingHandlerId !== undefined &&
+    existingHandlerId !== null &&
+    existingHandlerId !== "" &&
+    Number(existingHandlerId) === id
+  ) {
+    return null;
+  }
+  const handler = db.prepare("SELECT id, isSuspended FROM users WHERE id = ?").get(id);
+  if (!handler) return { status: 400, message: "Handler not found" };
+  if (handler.isSuspended && !allowSuspended) return { status: 400, message: SUSPENDED_HANDLER_MESSAGE };
+  return null;
+}

@@ -10,10 +10,13 @@ import {
   useAddUserMutation,
   useDeleteUserMutation,
   useGetUsersQuery,
+  useReactivateUserMutation,
+  useSuspendUserMutation,
   useUpdateUserMutation,
   useGetRolesQuery,
 } from "../services/api";
 import { hasActionPermission } from "../utils/permissions";
+import { isUserSuspended } from "../utils/users/activeUsers";
 
 export default function UsersPage() {
   const { t } = useTranslation();
@@ -22,6 +25,8 @@ export default function UsersPage() {
   const [addUser, { isLoading: isSaving }] = useAddUserMutation();
   const [updateUser] = useUpdateUserMutation();
   const [deleteUser, { isLoading: isDeleting }] = useDeleteUserMutation();
+  const [suspendUser, { isLoading: isSuspending }] = useSuspendUserMutation();
+  const [reactivateUser, { isLoading: isReactivating }] = useReactivateUserMutation();
   const authUser = useAppSelector((s) => s.auth.user);
   const canCreateUser = hasActionPermission(authUser, "createUser");
   const canEditDeleteUser = hasActionPermission(authUser, "editDeleteUser");
@@ -32,10 +37,21 @@ export default function UsersPage() {
     type: "error",
   });
 
-  const [confirmModal, setConfirmModal] = useState<{ isOpen: boolean; message: string; userId: number | null }>({
+  const [confirmModal, setConfirmModal] = useState<{
+    isOpen: boolean;
+    message: string;
+    userId: number | null;
+    action: "delete" | "suspend";
+  }>({
     isOpen: false,
     message: "",
     userId: null,
+    action: "delete",
+  });
+  const [reactivateModal, setReactivateModal] = useState<{ userId: number | null; name: string; password: string }>({
+    userId: null,
+    name: "",
+    password: "",
   });
 
   const [form, setForm] = useState({
@@ -46,6 +62,17 @@ export default function UsersPage() {
     displayBgColor: "",
     displayTextColor: "",
   });
+
+  useEffect(() => {
+    if (!reactivateModal.userId) return;
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        setReactivateModal({ userId: null, name: "", password: "" });
+      }
+    };
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, [reactivateModal.userId]);
 
   // When roles are loaded, ensure the create-user form defaults to a valid role
   useEffect(() => {
@@ -112,14 +139,69 @@ export default function UsersPage() {
       isOpen: true,
       message: t("users.confirmDelete") || `Are you sure you want to delete ${user.name}?`,
       userId: id,
+      action: "delete",
     });
+  };
+
+  const handleSuspendClick = (id: number) => {
+    if (!canEditDeleteUser) return;
+    const user = users.find((u) => u.id === id);
+    if (!user || user.id === authUser?.id) return;
+    setConfirmModal({
+      isOpen: true,
+      message: t("users.confirmSuspend", { name: user.name }),
+      userId: id,
+      action: "suspend",
+    });
+  };
+
+  const apiErrorMessage = (err: unknown, fallback: string) => {
+    let message = "";
+    if (err && typeof err === "object" && "data" in err) {
+      const data = (err as { data?: unknown }).data;
+      if (typeof data === "string" && data) message = data;
+      else if (data && typeof data === "object" && "message" in data) {
+        const raw = (data as { message?: unknown }).message;
+        if (typeof raw === "string") message = raw;
+      }
+    }
+    if (message === "You cannot suspend your own account.") return t("users.cannotSuspendSelf");
+    if (message === "Cannot suspend the last active administrator.") return t("users.cannotSuspendLastAdmin");
+    if (message === "A new password of at least 6 characters is required.") return t("users.passwordRequired");
+    return message || fallback;
+  };
+
+  const suspend = async (id: number) => {
+    if (!canEditDeleteUser) return;
+    try {
+      await suspendUser(id).unwrap();
+      setConfirmModal({ isOpen: false, message: "", userId: null, action: "delete" });
+    } catch (err) {
+      setConfirmModal({ isOpen: false, message: "", userId: null, action: "delete" });
+      setAlertModal({ isOpen: true, message: apiErrorMessage(err, t("users.suspendFailed")), type: "error" });
+    }
+  };
+
+  const submitReactivate = async (event: FormEvent) => {
+    event.preventDefault();
+    if (!canEditDeleteUser || !reactivateModal.userId) return;
+    if (reactivateModal.password.length < 6) {
+      setAlertModal({ isOpen: true, message: t("users.passwordRequired"), type: "error" });
+      return;
+    }
+    try {
+      await reactivateUser({ id: reactivateModal.userId, password: reactivateModal.password }).unwrap();
+      setReactivateModal({ userId: null, name: "", password: "" });
+    } catch (err) {
+      setAlertModal({ isOpen: true, message: apiErrorMessage(err, t("users.reactivateFailed")), type: "error" });
+    }
   };
 
   const remove = async (id: number) => {
     if (!canEditDeleteUser) return;
     try {
       await deleteUser(id).unwrap();
-      setConfirmModal({ isOpen: false, message: "", userId: null });
+      setConfirmModal({ isOpen: false, message: "", userId: null, action: "delete" });
     } catch (err: any) {
       // Surface backend validation errors (e.g. foreign key constraint)
       let message = t("users.cannotDeleteReferenced");
@@ -142,7 +224,7 @@ export default function UsersPage() {
         }
       }
       
-      setConfirmModal({ isOpen: false, message: "", userId: null });
+      setConfirmModal({ isOpen: false, message: "", userId: null, action: "delete" });
       setAlertModal({ isOpen: true, message, type: "error" });
     }
   };
@@ -168,15 +250,22 @@ export default function UsersPage() {
             <tbody>
               {users.map((user) => (
                 <tr key={user.id} className="border-b border-slate-100">
-                  <td className="w-1/4 py-2 font-semibold truncate" title={user.name}>
-                    {user.displayBgColor ? (
-                      <span
-                        className="inline-block rounded-md px-2 py-0.5"
-                        style={{ backgroundColor: user.displayBgColor, color: user.displayTextColor || "#ffffff", fontWeight: 700 }}
-                      >
-                        {user.name}
+                  <td className="w-1/4 py-2 font-semibold" title={user.name}>
+                    <div className="flex min-w-0 items-center gap-2">
+                      <span className="truncate">
+                        {user.displayBgColor ? (
+                          <span
+                            className="inline-block rounded-md px-2 py-0.5"
+                            style={{ backgroundColor: user.displayBgColor, color: user.displayTextColor || "#ffffff", fontWeight: 700 }}
+                          >
+                            {user.name}
+                          </span>
+                        ) : user.name}
                       </span>
-                    ) : user.name}
+                      {isUserSuspended(user) ? (
+                        <Badge tone="rose">{t("users.accountSuspended")}</Badge>
+                      ) : null}
+                    </div>
                   </td>
                   <td className="w-1/4 py-2 truncate" title={user.email || undefined}>
                     {user.email}
@@ -186,13 +275,32 @@ export default function UsersPage() {
                   </td>
                   <td className="w-1/4 py-2">
                     {canEditDeleteUser ? (
-                      <div className="flex gap-2 text-sm font-semibold">
+                      <div className="flex flex-wrap gap-x-2 gap-y-1 text-sm font-semibold">
                         <button
                           className="text-amber-600 hover:text-amber-700"
                           onClick={() => startEdit(user.id)}
                         >
                           {t("common.edit")}
                         </button>
+                        {user.id !== authUser?.id ? (
+                          isUserSuspended(user) ? (
+                            <button
+                              className="text-emerald-700 hover:text-emerald-800"
+                              onClick={() => setReactivateModal({ userId: user.id, name: user.name, password: "" })}
+                              disabled={isReactivating}
+                            >
+                              {t("users.reactivate")}
+                            </button>
+                          ) : (
+                            <button
+                              className="text-slate-600 hover:text-slate-800"
+                              onClick={() => handleSuspendClick(user.id)}
+                              disabled={isSuspending}
+                            >
+                              {t("users.suspend")}
+                            </button>
+                          )
+                        ) : null}
                         <button
                           className="text-rose-600 hover:text-rose-700"
                           onClick={() => handleDeleteClick(user.id)}
@@ -382,12 +490,61 @@ export default function UsersPage() {
       <ConfirmModal
         isOpen={confirmModal.isOpen}
         message={confirmModal.message}
-        onConfirm={() => confirmModal.userId && remove(confirmModal.userId)}
-        onCancel={() => setConfirmModal({ isOpen: false, message: "", userId: null })}
-        confirmText={t("common.delete")}
+        onConfirm={() => {
+          if (!confirmModal.userId) return;
+          if (confirmModal.action === "suspend") {
+            void suspend(confirmModal.userId);
+            return;
+          }
+          void remove(confirmModal.userId);
+        }}
+        onCancel={() => setConfirmModal({ isOpen: false, message: "", userId: null, action: "delete" })}
+        confirmText={confirmModal.action === "suspend" ? t("users.suspend") : t("common.delete")}
         cancelText={t("common.cancel")}
         type="warning"
       />
+
+      {reactivateModal.userId ? (
+        <div
+          className="fixed top-0 left-0 right-0 bottom-0 z-[9999] flex h-full w-full items-center justify-center bg-black bg-opacity-50"
+          onClick={() => setReactivateModal({ userId: null, name: "", password: "" })}
+        >
+          <form
+            className="relative mx-4 w-full max-w-md rounded-2xl border border-slate-200 bg-white p-6 shadow-lg"
+            onClick={(e) => e.stopPropagation()}
+            onSubmit={submitReactivate}
+          >
+            <h2 className="text-lg font-semibold text-slate-900">{t("users.reactivateTitle")}</h2>
+            <p className="mt-2 text-sm text-slate-600">{t("users.reactivateHint", { name: reactivateModal.name })}</p>
+            <input
+              className="mt-4 w-full rounded-lg border border-slate-200 px-3 py-2"
+              type="password"
+              placeholder={t("users.reactivatePassword")}
+              value={reactivateModal.password}
+              onChange={(e) => setReactivateModal((prev) => ({ ...prev, password: e.target.value }))}
+              autoFocus
+              required
+              minLength={6}
+            />
+            <div className="mt-4 flex justify-end gap-2">
+              <button
+                type="button"
+                className="rounded-lg px-4 py-2 text-sm font-semibold text-slate-600 hover:bg-slate-100"
+                onClick={() => setReactivateModal({ userId: null, name: "", password: "" })}
+              >
+                {t("common.cancel")}
+              </button>
+              <button
+                type="submit"
+                disabled={isReactivating}
+                className="rounded-lg bg-emerald-600 px-4 py-2 text-sm font-semibold text-white hover:bg-emerald-700 disabled:opacity-60"
+              >
+                {t("users.reactivate")}
+              </button>
+            </div>
+          </form>
+        </div>
+      ) : null}
     </div>
   );
 }
