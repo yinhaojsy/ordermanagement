@@ -172,6 +172,23 @@ export const updateUserPreferences = (req, res, next) => {
 export const deleteUser = (req, res, next) => {
   try {
     const { id } = req.params;
+    const existing = db.prepare("SELECT id, role FROM users WHERE id = ?;").get(id);
+    if (!existing) {
+      return res.status(404).json({ message: "User not found" });
+    }
+    if (String(req.userId) === String(id)) {
+      return res.status(400).json({ message: "You cannot delete your own account." });
+    }
+    if (existing.role === "admin") {
+      const { count: otherAdmins } = db
+        .prepare("SELECT COUNT(*) as count FROM users WHERE role = 'admin' AND isSuspended = 0 AND id != ?;")
+        .get(id);
+      if (otherAdmins === 0) {
+        return res.status(400).json({
+          message: "Cannot delete the last active administrator.",
+        });
+      }
+    }
     const { count } = db
       .prepare("SELECT COUNT(*) as count FROM orders WHERE handlerId = ?;")
       .get(id);

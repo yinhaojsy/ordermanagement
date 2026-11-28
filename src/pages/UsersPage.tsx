@@ -133,7 +133,7 @@ export default function UsersPage() {
   const handleDeleteClick = (id: number) => {
     if (!canEditDeleteUser) return;
     const user = users.find((u) => u.id === id);
-    if (!user) return;
+    if (!user || user.id === authUser?.id) return;
     
     setConfirmModal({
       isOpen: true,
@@ -219,6 +219,10 @@ export default function UsersPage() {
           message = t("users.cannotDeleteReferenced");
         } else if (errorMessage === "Cannot delete user while they are assigned to existing orders.") {
           message = t("users.cannotDeleteWithOrders");
+        } else if (errorMessage === "You cannot delete your own account.") {
+          message = t("users.cannotDeleteSelf");
+        } else if (errorMessage === "Cannot delete the last active administrator.") {
+          message = t("users.cannotDeleteLastAdmin");
         } else if (errorMessage) {
           message = errorMessage;
         }
@@ -301,13 +305,15 @@ export default function UsersPage() {
                             </button>
                           )
                         ) : null}
-                        <button
-                          className="text-rose-600 hover:text-rose-700"
-                          onClick={() => handleDeleteClick(user.id)}
-                          disabled={isDeleting}
-                        >
-                          {t("common.delete")}
-                        </button>
+                        {user.id !== authUser?.id ? (
+                          <button
+                            className="text-rose-600 hover:text-rose-700"
+                            onClick={() => handleDeleteClick(user.id)}
+                            disabled={isDeleting}
+                          >
+                            {t("common.delete")}
+                          </button>
+                        ) : null}
                       </div>
                     ) : (
                       <span className="text-sm text-slate-400">-</span>
