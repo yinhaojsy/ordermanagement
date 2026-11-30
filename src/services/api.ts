@@ -729,6 +729,9 @@ export const api = createApi({
         method: "POST",
       }),
     }),
+    getCurrentUser: builder.query<AuthResponse, void>({
+      query: () => "auth/me",
+    }),
     get2faStatus: builder.query<{ enabled: boolean }, void>({
       query: () => "auth/2fa/status",
     }),
@@ -2848,6 +2851,7 @@ export const {
   useForgotPasswordMutation,
   useResetPasswordMutation,
   useLogoutMutation,
+  useGetCurrentUserQuery,
   useGet2faStatusQuery,
   useSetup2faMutation,
   useEnable2faMutation,

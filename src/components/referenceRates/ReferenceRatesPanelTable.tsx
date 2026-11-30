@@ -66,7 +66,7 @@ function SortableRateRow({
       ref={setNodeRef}
       style={style}
       className={`${ROW_GRID} cursor-grab border-b px-2 py-1 text-xs touch-none active:cursor-grabbing last:border-0 ${
-        pair.kind === "derived" ? "bg-slate-50/80" : ""
+        pair.kind === "derived" || pair.kind === "settlement" ? "bg-slate-50/80" : ""
       } ${isDragging ? "relative z-10 rounded bg-white shadow-md ring-1 ring-slate-200" : ""}`}
       aria-label={t("referenceRates.dragToReorder")}
       {...attributes}

@@ -279,6 +279,42 @@ const attach = (pair: Omit<ReferenceRatePair, "computedBuy" | "computedSell" | "
   computeError: computed.error,
 });
 
+const normalizeSettlementInput = (
+  pairId: ReferenceRatePairId,
+  raw: ReferenceRatesUpdatePayload["pairs"][ReferenceRatePairId] = {},
+) => {
+  const markup = toNum(raw?.markup) ?? 0;
+  return {
+    id: pairId,
+    label: REFERENCE_RATE_PAIR_LABELS[pairId],
+    kind: "settlement" as const,
+    baseMode: "derived" as const,
+    averageBase: null,
+    baseBuy: null,
+    baseSell: null,
+    markup: Math.max(0, markup),
+    markdown: 0,
+    displayDecimals: clampDisplayDecimals(raw?.displayDecimals),
+  };
+};
+
+/** USDT>CNY (结汇) lands on buy; PKR>CNY (结汇) lands on sell. Rate = source × (1 + markup). */
+const attachSettlement = (
+  pairId: "USDT_CNY_JIEHUI" | "PKR_CNY_JIEHUI",
+  source: number | null,
+  raw: ReferenceRatesUpdatePayload["pairs"][ReferenceRatePairId],
+): ReferenceRatePair => {
+  const config = normalizeSettlementInput(pairId, raw);
+  if (!hasPositive(source)) {
+    return attach(config, { buy: null, sell: null, error: "missing_source" });
+  }
+  const rate = source! * (1 + config.markup);
+  if (pairId === "USDT_CNY_JIEHUI") {
+    return attach(config, { buy: rate, sell: null, error: null });
+  }
+  return attach(config, { buy: null, sell: rate, error: null });
+};
+
 export const buildPreviewFromForm = (
   pairs: ReferenceRatesUpdatePayload["pairs"],
   pkrSwiftFactor = 1.01,
@@ -343,6 +379,17 @@ export const buildPreviewFromForm = (
   result.PKR_SWIFT = attach(
     pkrSwiftConfig,
     applyDerivedSpreads("PKR_SWIFT", rawDerived.PKR_SWIFT, pkrSwiftConfig),
+  );
+
+  result.USDT_CNY_JIEHUI = attachSettlement(
+    "USDT_CNY_JIEHUI",
+    result.CNY_USDT.computedBuy,
+    pairs?.USDT_CNY_JIEHUI,
+  );
+  result.PKR_CNY_JIEHUI = attachSettlement(
+    "PKR_CNY_JIEHUI",
+    result.CNY_PKR.computedSell,
+    pairs?.PKR_CNY_JIEHUI,
   );
 
   return result;

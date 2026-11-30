@@ -3,6 +3,7 @@ import type { ReferenceRatePair, ReferenceRatePairId } from "../../types";
 import { PAIR_KINDS, REFERENCE_RATE_PAIR_LABELS } from "../../constants/referenceRatePairs";
 import SectionCard from "../common/SectionCard";
 import { preventNumberInputWheel } from "../../utils/formInputs";
+import { formatReferenceRate } from "../../utils/referenceRates";
 
 export type PairFormState = {
   baseModeChoice: "average" | "dual";
@@ -22,6 +23,8 @@ export default function ReferenceRatesPairEditor({
   derivedAutoBase,
   pkrSwiftFactor,
   onPkrSwiftFactorChange,
+  sourceRate,
+  sourceDirection,
   onChange,
 }: {
   pairId: ReferenceRatePairId;
@@ -31,20 +34,32 @@ export default function ReferenceRatesPairEditor({
   derivedAutoBase?: number | null;
   pkrSwiftFactor?: string;
   onPkrSwiftFactorChange?: (value: string) => void;
+  sourceRate?: number | null;
+  sourceDirection?: string;
   onChange: (patch: Partial<PairFormState>) => void;
 }) {
   const { t } = useTranslation();
   const kind = PAIR_KINDS[pairId];
   const isAverage = form.baseModeChoice === "average";
+  const isSettlement = kind === "settlement";
   const showModeToggle = kind === "standalone";
   const showBases = kind === "standalone" || kind === "benchmark";
   const showDerivedRate = kind === "derived";
-  const showSpreads = kind === "standalone" || kind === "chain" || kind === "derived";
-  const showMarkdown = kind !== "derived" || pairId !== "PKR_SWIFT";
+  const showSpreads = kind === "standalone" || kind === "chain" || kind === "derived" || isSettlement;
+  const showMarkdown = showSpreads && !isSettlement && pairId !== "PKR_SWIFT";
+  const settlementValue = preview.computedBuy ?? preview.computedSell;
 
   return (
     <SectionCard title={REFERENCE_RATE_PAIR_LABELS[pairId]}>
       <div className="space-y-4">
+        {isSettlement ? (
+          <p className="text-sm text-slate-600">
+            {t("referenceRates.settlementSource", {
+              direction: sourceDirection ?? "",
+              rate: formatReferenceRate(sourceRate ?? null, 6),
+            })}
+          </p>
+        ) : null}
         {showModeToggle && (
           <div className="flex flex-wrap gap-4">
             <label className="flex cursor-pointer items-center gap-2 text-sm">
@@ -230,20 +245,33 @@ export default function ReferenceRatesPairEditor({
         </div>
 
         <div className="rounded-lg bg-slate-50 px-3 py-2 text-sm text-slate-700">
-          <span className="font-medium">{t("referenceRates.computed")}: </span>
-          {t("referenceRates.buy")}{" "}
-          <span className="font-mono">
-            {preview.computedBuy != null
-              ? preview.computedBuy.toFixed(preview.displayDecimals ?? 3)
-              : "—"}
-          </span>
-          {" · "}
-          {t("referenceRates.sell")}{" "}
-          <span className="font-mono">
-            {preview.computedSell != null
-              ? preview.computedSell.toFixed(preview.displayDecimals ?? 3)
-              : "—"}
-          </span>
+          {isSettlement ? (
+            <>
+              <span className="font-medium">{t("referenceRates.settlementRate")}: </span>
+              <span className="font-mono">
+                {settlementValue != null
+                  ? settlementValue.toFixed(preview.displayDecimals ?? 3)
+                  : "—"}
+              </span>
+            </>
+          ) : (
+            <>
+              <span className="font-medium">{t("referenceRates.computed")}: </span>
+              {t("referenceRates.buy")}{" "}
+              <span className="font-mono">
+                {preview.computedBuy != null
+                  ? preview.computedBuy.toFixed(preview.displayDecimals ?? 3)
+                  : "—"}
+              </span>
+              {" · "}
+              {t("referenceRates.sell")}{" "}
+              <span className="font-mono">
+                {preview.computedSell != null
+                  ? preview.computedSell.toFixed(preview.displayDecimals ?? 3)
+                  : "—"}
+              </span>
+            </>
+          )}
         </div>
       </div>
     </SectionCard>

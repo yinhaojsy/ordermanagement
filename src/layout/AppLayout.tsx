@@ -13,6 +13,7 @@ import {
   useMarkNotificationAsReadMutation,
   useMarkAllNotificationsAsReadMutation,
   useGetSettingQuery,
+  useGetCurrentUserQuery,
   api
 } from "../services/api";
 import { APP_DISPLAY_NAME_EN_KEY, APP_DISPLAY_NAME_ZH_KEY } from "../constants/appBrandSettings";
@@ -119,7 +120,17 @@ export default function AppLayout() {
   const dispatch = useAppDispatch();
   const navigate = useNavigate();
   const user = useAppSelector((s) => s.auth.user);
+  const { data: sessionUser } = useGetCurrentUserQuery(undefined, { skip: !user });
   const showCustomerSettings = canManageKycPolicy(user);
+
+  useEffect(() => {
+    if (!sessionUser || !user) return;
+    const storedPermissions = JSON.stringify(user.permissions ?? null);
+    const freshPermissions = JSON.stringify(sessionUser.permissions ?? null);
+    if (storedPermissions !== freshPermissions || user.roleUpdatedAt !== sessionUser.roleUpdatedAt) {
+      dispatch(setUser(sessionUser));
+    }
+  }, [sessionUser, user, dispatch]);
   const eventSourceRef = useRef<EventSource | null>(null);
   const reconnectAttemptsRef = useRef(0);
   const maxReconnectAttempts = 5;

@@ -7,6 +7,7 @@ function modeLabel(
   p: ReferenceRatePair,
   t: (key: string) => string,
 ): string {
+  if (p.kind === "settlement") return t("referenceRates.modeSettlement");
   if (p.kind === "derived") return t("referenceRates.modeDerived");
   if (p.kind === "benchmark" && p.id === "AED_USDT") return t("referenceRates.modeBenchmark");
   if (p.kind === "benchmark") return t("referenceRates.modeBenchmarkComputed");
@@ -55,7 +56,7 @@ export default function ReferenceRatesTable({
             return (
               <tr
                 key={id}
-                className={`border-b last:border-0 ${p.kind === "derived" ? "bg-slate-50/80" : ""}`}
+                className={`border-b last:border-0 ${p.kind === "derived" || p.kind === "settlement" ? "bg-slate-50/80" : ""}`}
                 style={{ borderColor: "var(--theme-border)" }}
               >
                 <td className={`${cell} font-medium`}>{p.label}</td>

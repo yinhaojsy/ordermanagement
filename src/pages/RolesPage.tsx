@@ -22,6 +22,13 @@ const SECTION_OPTIONS = ["dashboard", "currencies", "customers", "users", "roles
 // Group actions by their related pages/sections
 const ACTION_GROUPS = [
   {
+    section: "dashboard",
+    actions: [
+      { key: "viewDashboardStats", labelKey: "roles.viewDashboardStats" },
+      { key: "viewDashboardCurrencyPool", labelKey: "roles.viewDashboardCurrencyPool" },
+    ],
+  },
+  {
     section: "currencies",
     actions: [
       { key: "createCurrency", labelKey: "roles.createCurrency" },

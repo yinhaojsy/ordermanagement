@@ -38,10 +38,12 @@ export type ReferenceRatePairId =
   | "USD_USDT_INTL"
   | "HKD_PKR"
   | "CNY_PKR"
-  | "PKR_SWIFT";
+  | "PKR_SWIFT"
+  | "USDT_CNY_JIEHUI"
+  | "PKR_CNY_JIEHUI";
 
 export type ReferenceRateBaseMode = "average" | "dual" | "chain" | "derived" | null;
-export type ReferenceRatePairKind = "standalone" | "benchmark" | "chain" | "derived";
+export type ReferenceRatePairKind = "standalone" | "benchmark" | "chain" | "derived" | "settlement";
 
 export interface ReferenceRatePairInput {
   id: ReferenceRatePairId;

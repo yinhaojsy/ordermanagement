@@ -30,6 +30,7 @@ interface OrdersTableRowProps {
   onView: (orderId: number) => void;
   onCancel: (orderId: number) => void;
   onDelete: (orderId: number) => void;
+  onCopy?: (order: Order) => void;
   canCancelOrder: boolean;
   canDeleteOrder: boolean;
   canEditAnyOrder: boolean;
@@ -74,6 +75,7 @@ export function OrdersTableRow({
   onView,
   onCancel,
   onDelete,
+  onCopy,
   canCancelOrder,
   canDeleteOrder,
   canEditAnyOrder,
@@ -214,6 +216,7 @@ export function OrdersTableRow({
                 onView={onView}
                 onCancel={onCancel}
                 onDelete={onDelete}
+                onCopy={onCopy}
                 canCancelOrder={canCancelOrder}
                 canDeleteOrder={canDeleteOrder}
                 canEditAnyOrder={canEditAnyOrder}

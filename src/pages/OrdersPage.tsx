@@ -31,6 +31,7 @@ import { useOrdersCustomer } from "../hooks/orders/useOrdersCustomer";
 import { useOrdersActions } from "../hooks/orders/useOrdersActions";
 import { useBatchDelete } from "../hooks/useBatchDelete";
 import { useCurrencyByCode } from "../hooks/useCurrencyByCode";
+import { formatOrderCopyText } from "../utils/orders/orderFormatters";
 
 import {
   useAddOrderMutation,
@@ -1492,6 +1493,23 @@ export default function OrdersPage() {
               onView={(orderId) => {
                 setViewModalOrderId(orderId);
                 setOpenMenuId(null);
+              }}
+              onCopy={async (order) => {
+                setOpenMenuId(null);
+                try {
+                  await navigator.clipboard.writeText(formatOrderCopyText(order));
+                  setAlertModal({
+                    isOpen: true,
+                    message: t("orders.orderCopied"),
+                    type: "success",
+                  });
+                } catch {
+                  setAlertModal({
+                    isOpen: true,
+                    message: t("orders.orderCopyFailed"),
+                    type: "error",
+                  });
+                }
               }}
               onCancel={(orderId) => setStatus(orderId, "cancelled")}
               onDelete={handleDeleteClick}

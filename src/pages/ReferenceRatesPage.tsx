@@ -6,7 +6,12 @@ import ReferenceRatesTable from "../components/referenceRates/ReferenceRatesTabl
 import ReferenceRatesPairEditor, {
   type PairFormState,
 } from "../components/referenceRates/ReferenceRatesPairEditor";
-import { CONFIG_PAIR_ORDER, DERIVED_PAIR_ORDER } from "../constants/referenceRatePairs";
+import {
+  CONFIG_PAIR_ORDER,
+  DERIVED_PAIR_ORDER,
+  SETTLEMENT_PAIR_ORDER,
+  SETTLEMENT_SOURCE,
+} from "../constants/referenceRatePairs";
 import {
   useGetReferenceRatesQuery,
   useSendReferenceRatesToTelegramMutation,
@@ -21,9 +26,16 @@ import {
   clampDisplayDecimals,
   displayToPercentFraction,
   fractionToDisplayPercent,
+  getReferenceRateBuySell,
   responseDerivedFormPairs,
   type DerivedPairId,
 } from "../utils/referenceRates";
+
+const FORM_PAIR_ORDER: ReferenceRatePairId[] = [
+  ...CONFIG_PAIR_ORDER,
+  ...DERIVED_PAIR_ORDER,
+  ...SETTLEMENT_PAIR_ORDER,
+];
 const emptyFormPair = (pairId: ReferenceRatePairId): PairFormState => {
   const base: PairFormState = {
     baseModeChoice: "average",
@@ -69,6 +81,10 @@ const formToPayloadPair = (
 
   if (pairId === "PKR_USDT") {
     return { markup, markdown, displayDecimals };
+  }
+
+  if (SETTLEMENT_PAIR_ORDER.includes(pairId)) {
+    return { markup, displayDecimals };
   }
 
   if (DERIVED_PAIR_ORDER.includes(pairId)) {
@@ -147,6 +163,13 @@ const responsePairToForm = (
       displayDecimals: String(p.displayDecimals ?? 3),
     };
   }
+  if (SETTLEMENT_PAIR_ORDER.includes(pairId)) {
+    return {
+      ...emptyFormPair(pairId),
+      markupPercent: fractionToDisplayPercent(p.markup),
+      displayDecimals: String(p.displayDecimals ?? 3),
+    };
+  }
   if (DERIVED_PAIR_ORDER.includes(pairId)) {
     return {
       ...emptyFormPair(pairId),
@@ -174,7 +197,7 @@ export default function ReferenceRatesPage() {
   const [pkrSwiftFactor, setPkrSwiftFactor] = useState("1.01");
   const [form, setForm] = useState<Record<ReferenceRatePairId, PairFormState>>(() => {
     const init = {} as Record<ReferenceRatePairId, PairFormState>;
-    [...CONFIG_PAIR_ORDER, ...DERIVED_PAIR_ORDER].forEach((id) => {
+    FORM_PAIR_ORDER.forEach((id) => {
       init[id] = emptyFormPair(id);
     });
     return init;
@@ -215,13 +238,25 @@ export default function ReferenceRatesPage() {
         displayDecimals: p?.displayDecimals,
       });
     });
+    SETTLEMENT_PAIR_ORDER.forEach((id) => {
+      const p = data.pairs[id];
+      next[id] = responsePairToForm(id, {
+        baseMode: "derived",
+        averageBase: null,
+        baseBuy: null,
+        baseSell: null,
+        markup: p?.markup ?? 0,
+        markdown: 0,
+        displayDecimals: p?.displayDecimals,
+      });
+    });
     setForm(next);
     setPkrSwiftFactor(String(data.pkrSwiftFactor ?? 1.01));
   }, [data]);
 
   const payloadPairs = useMemo(() => {
     const pairs: ReferenceRatesUpdatePayload["pairs"] = {};
-    [...CONFIG_PAIR_ORDER, ...DERIVED_PAIR_ORDER].forEach((id) => {
+    FORM_PAIR_ORDER.forEach((id) => {
       pairs[id] = formToPayloadPair(id, form[id]);
     });
     return pairs;
@@ -373,6 +408,31 @@ export default function ReferenceRatesPage() {
                 onChange={(patch) => setPairField(id, patch)}
               />
             ))}
+          </div>
+        </div>
+
+        <div>
+          <h2 className="mb-3 text-lg font-semibold">{t("referenceRates.sectionSettlement")}</h2>
+          <p className="mb-4 text-sm text-slate-600">{t("referenceRates.sectionSettlementDesc")}</p>
+          <div className="space-y-6">
+            {SETTLEMENT_PAIR_ORDER.map((id) => {
+              const source = SETTLEMENT_SOURCE[id as keyof typeof SETTLEMENT_SOURCE];
+              const sourcePair = previewPairs[source.pairId];
+              const sides = sourcePair ? getReferenceRateBuySell(sourcePair) : { buy: null, sell: null };
+              const sourceRate = source.side === "buy" ? sides.buy : sides.sell;
+              return (
+                <ReferenceRatesPairEditor
+                  key={id}
+                  pairId={id}
+                  form={form[id]}
+                  preview={previewPairs[id]}
+                  sourceRate={sourceRate}
+                  sourceDirection={source.direction}
+                  canEdit={canEdit}
+                  onChange={(patch) => setPairField(id, patch)}
+                />
+              );
+            })}
           </div>
         </div>
 

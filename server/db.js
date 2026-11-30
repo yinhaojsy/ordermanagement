@@ -1262,6 +1262,8 @@ const seedData = () => {
             pinOrders: true,
             editReferenceRates: true,
             displayReferenceRatesPanel: true,
+            viewDashboardStats: true,
+            viewDashboardCurrencyPool: true,
           },
         },
       },
@@ -1276,6 +1278,8 @@ const seedData = () => {
             createCurrency: true,
             updateCurrency: true,
             cancelOrder: true,
+            viewDashboardStats: true,
+            viewDashboardCurrencyPool: true,
           },
         },
       },
@@ -1284,7 +1288,10 @@ const seedData = () => {
         displayName: "Viewer",
         permissions: {
           sections: ["dashboard", "orders"],
-          actions: {},
+          actions: {
+            viewDashboardStats: true,
+            viewDashboardCurrencyPool: true,
+          },
         },
       },
     ];
@@ -2071,6 +2078,39 @@ const migrateDatabase = () => {
       });
       realignImportedOrderDates();
       db.prepare("INSERT INTO _schema_migrations (key) VALUES ('imported_order_ledger_dates_v1')").run();
+    }
+
+    const dashboardSectionPermissions = db
+      .prepare("SELECT 1 FROM _schema_migrations WHERE key = ?")
+      .get("dashboard_section_permissions_v1");
+    if (!dashboardSectionPermissions) {
+      const rolesForDashboard = db.prepare("SELECT id, permissions FROM roles").all();
+      rolesForDashboard.forEach((role) => {
+        try {
+          const permissions = JSON.parse(role.permissions);
+          if (!permissions.sections?.includes("dashboard")) return;
+          if (!permissions.actions) permissions.actions = {};
+          let updated = false;
+          if (permissions.actions.viewDashboardStats !== true) {
+            permissions.actions.viewDashboardStats = true;
+            updated = true;
+          }
+          if (permissions.actions.viewDashboardCurrencyPool !== true) {
+            permissions.actions.viewDashboardCurrencyPool = true;
+            updated = true;
+          }
+          if (updated) {
+            db.prepare("UPDATE roles SET permissions = @permissions, updatedAt = @updatedAt WHERE id = @id").run({
+              id: role.id,
+              permissions: JSON.stringify(permissions),
+              updatedAt: new Date().toISOString(),
+            });
+          }
+        } catch (error) {
+          console.error(`Error migrating dashboard permissions for role ${role.id}:`, error);
+        }
+      });
+      db.prepare("INSERT INTO _schema_migrations (key) VALUES ('dashboard_section_permissions_v1')").run();
     }
   } catch (error) {
     console.error("Migration error:", error);

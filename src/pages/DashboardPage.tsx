@@ -33,6 +33,7 @@ import {
 import { useProfitSummary } from "../hooks/useProfitSummary";
 import type { Account } from "../types";
 import { isUserSuspended } from "../utils/users/activeUsers";
+import { hasActionPermission } from "../utils/permissions";
 import { OrderStatus } from "../types";
 
 const FONT_MIN = 10;
@@ -502,23 +503,30 @@ function SortableCurrencyPool({
 export default function DashboardPage() {
   const { t } = useTranslation();
   const navigate = useNavigate();
-  const userId = useAppSelector((s) => s.auth.user?.id);
+  const authUser = useAppSelector((s) => s.auth.user);
+  const userId = authUser?.id;
+  const canViewStats = hasActionPermission(authUser, "viewDashboardStats");
+  const canViewCurrencyPool = hasActionPermission(authUser, "viewDashboardCurrencyPool");
 
-  const { data: currencies = [] } = useGetCurrenciesQuery();
-  const { data: customersData } = useGetCustomerOptionsQuery();
+  const { data: currencies = [] } = useGetCurrenciesQuery(undefined, { skip: !canViewStats });
+  const { data: customersData } = useGetCustomerOptionsQuery(undefined, { skip: !canViewStats });
   const customers = customersData?.customers ?? [];
-  const { data: users = [] } = useGetUsersQuery();
-  const { data: ordersData } = useGetOrdersQuery({ limit: 10000 });
-  const { data: fetchedAccounts = [] } = useGetAccountsQuery();
+  const { data: users = [] } = useGetUsersQuery(undefined, { skip: !canViewStats });
+  const { data: ordersData } = useGetOrdersQuery({ limit: 10000 }, { skip: !canViewStats });
+  const { data: fetchedAccounts = [] } = useGetAccountsQuery(undefined, {
+    skip: !canViewStats && !canViewCurrencyPool,
+  });
 
   // Profit calculation (same as AccountsPage)
-  const { data: calculations = [] } = useGetProfitCalculationsQuery();
+  const { data: calculations = [] } = useGetProfitCalculationsQuery(undefined, { skip: !canViewStats });
   const defaultCalculation = calculations.find((calc) => calc.isDefault === 1 || calc.isDefault === true);
   const { data: defaultCalculationDetails } = useGetProfitCalculationQuery(
     defaultCalculation?.id || 0,
-    { skip: !defaultCalculation }
+    { skip: !canViewStats || !defaultCalculation }
   );
-  const { data: depositTotalsData } = useGetCustomerDepositTotalsByCurrencyQuery();
+  const { data: depositTotalsData } = useGetCustomerDepositTotalsByCurrencyQuery(undefined, {
+    skip: !canViewStats,
+  });
   const profitSummary = useProfitSummary(
     defaultCalculationDetails,
     fetchedAccounts,
@@ -659,14 +667,17 @@ export default function DashboardPage() {
 
   return (
     <div className="space-y-6">
-      <div className="flex justify-end">
-        <DashboardDisplayMenu
-          fontSize={display.fontSize}
-          columns={display.columns}
-          onFontSize={(fontSize) => setDisplay((prev) => ({ ...prev, fontSize }))}
-          onColumns={(columns) => setDisplay((prev) => ({ ...prev, columns }))}
-        />
-      </div>
+      {(canViewStats || canViewCurrencyPool) && (
+        <div className="flex justify-end">
+          <DashboardDisplayMenu
+            fontSize={display.fontSize}
+            columns={display.columns}
+            onFontSize={(fontSize) => setDisplay((prev) => ({ ...prev, fontSize }))}
+            onColumns={(columns) => setDisplay((prev) => ({ ...prev, columns }))}
+          />
+        </div>
+      )}
+      {canViewStats && (
       <div className="grid gap-4 grid-cols-2 lg:grid-cols-3 xl:grid-cols-6">
         <StatCard
           label={t("dashboard.totalOrders")}
@@ -754,8 +765,9 @@ export default function DashboardPage() {
           metaFontSize={text.meta}
         />
       </div>
+      )}
 
-      {orderedPools.length > 0 && (
+      {canViewCurrencyPool && orderedPools.length > 0 && (
         <div className="space-y-3">
           <h2 className="font-medium text-slate-500 uppercase tracking-wide" style={{ fontSize: text.section }}>
             {t("dashboard.currencyPools")}

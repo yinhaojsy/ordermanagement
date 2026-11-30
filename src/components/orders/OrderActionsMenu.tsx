@@ -12,6 +12,7 @@ interface OrderActionsMenuProps {
   onView: (orderId: number) => void;
   onCancel: (orderId: number) => void;
   onDelete: (orderId: number) => void;
+  onCopy?: (order: Order) => void;
   canCancelOrder: boolean;
   canDeleteOrder: boolean;
   canEditAnyOrder: boolean;
@@ -39,6 +40,7 @@ export function OrderActionsMenu({
   onView,
   onCancel,
   onDelete,
+  onCopy,
   canCancelOrder,
   canDeleteOrder,
   canEditAnyOrder,
@@ -122,6 +124,19 @@ export function OrderActionsMenu({
         onClick={() => onView(order.id)}
       >
         {t("orders.view")}
+      </button>,
+    );
+  }
+
+  if (st === "completed" && onCopy) {
+    buttons.push(
+      <button
+        key="copy"
+        type="button"
+        className="w-full text-left px-4 py-2 text-sm text-slate-700 hover:bg-slate-50"
+        onClick={() => onCopy(order)}
+      >
+        {t("orders.copy")}
       </button>,
     );
   }

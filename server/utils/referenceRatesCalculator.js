@@ -1,5 +1,5 @@
 /** @typedef {'average' | 'dual' | 'chain' | 'derived' | null} ReferenceRateBaseMode */
-/** @typedef {'standalone' | 'benchmark' | 'chain' | 'derived'} ReferenceRatePairKind */
+/** @typedef {'standalone' | 'benchmark' | 'chain' | 'derived' | 'settlement'} ReferenceRatePairKind */
 
 export const CONFIG_PAIR_IDS = [
   "CNY_USDT",
@@ -12,6 +12,9 @@ export const CONFIG_PAIR_IDS = [
 ];
 
 export const DERIVED_PAIR_IDS = ["HKD_PKR", "CNY_PKR", "PKR_SWIFT"];
+
+/** One-way 结汇 quotes. Not part of the two-way telegram pair loop. */
+export const SETTLEMENT_PAIR_IDS = ["PKR_CNY_JIEHUI", "USDT_CNY_JIEHUI"];
 
 export const REFERENCE_RATE_PAIR_IDS = [...CONFIG_PAIR_IDS, ...DERIVED_PAIR_IDS];
 
@@ -26,6 +29,8 @@ const PAIR_LABELS = {
   HKD_PKR: "HKD/PKR",
   CNY_PKR: "CNY/PKR",
   PKR_SWIFT: "PKR/SWIFT",
+  USDT_CNY_JIEHUI: "USDT>CNY (结汇)",
+  PKR_CNY_JIEHUI: "PKR>CNY (结汇)",
 };
 
 /** @type {Record<string, ReferenceRatePairKind>} */
@@ -40,6 +45,8 @@ export const PAIR_KINDS = {
   HKD_PKR: "derived",
   CNY_PKR: "derived",
   PKR_SWIFT: "derived",
+  USDT_CNY_JIEHUI: "settlement",
+  PKR_CNY_JIEHUI: "settlement",
 };
 
 const toNum = (v) => {
@@ -190,9 +197,44 @@ export const normalizePairInput = (pairId, raw = {}) => {
 };
 
 /**
- * @param {string} pairId
- * @param {object} raw
+ * 结汇 quotes store only markup and panel decimals.
+ * Rate = source direction × (1 + markup).
+ * USDT>CNY is CNY/USDT buy; PKR>CNY is CNY/PKR sell.
  */
+export const normalizeSettlementPairInput = (pairId, raw = {}) => {
+  const markup = toNum(raw.markup) ?? 0;
+  return withDisplayDecimals(
+    {
+      id: pairId,
+      label: PAIR_LABELS[pairId] || pairId,
+      kind: "settlement",
+      baseMode: "derived",
+      averageBase: null,
+      baseBuy: null,
+      baseSell: null,
+      markup: Math.max(0, markup),
+      markdown: 0,
+    },
+    raw,
+  );
+};
+
+/**
+ * @param {string} pairId
+ * @param {number|null} source
+ * @param {ReturnType<typeof normalizeSettlementPairInput>} config
+ */
+const computeSettlementRates = (pairId, source, config) => {
+  if (!hasPositive(source)) {
+    return { buy: null, sell: null, error: "missing_source" };
+  }
+  const rate = source * (1 + (config.markup ?? 0));
+  if (pairId === "USDT_CNY_JIEHUI") {
+    return { buy: rate, sell: null, error: null };
+  }
+  return { buy: null, sell: rate, error: null };
+};
+
 export const normalizeDerivedPairInput = (pairId, raw = {}) => {
   const markup = toNum(raw.markup) ?? 0;
   const markdown = toNum(raw.markdown) ?? 0;
@@ -384,6 +426,24 @@ export const buildReferenceRatesResponse = (config) => {
     ),
   );
 
+  const usdtCnyJiehui = normalizeSettlementPairInput(
+    "USDT_CNY_JIEHUI",
+    config.pairs?.USDT_CNY_JIEHUI || {},
+  );
+  pairs.USDT_CNY_JIEHUI = attachComputed(
+    usdtCnyJiehui,
+    computeSettlementRates("USDT_CNY_JIEHUI", pairs.CNY_USDT.computedBuy, usdtCnyJiehui),
+  );
+
+  const pkrCnyJiehui = normalizeSettlementPairInput(
+    "PKR_CNY_JIEHUI",
+    config.pairs?.PKR_CNY_JIEHUI || {},
+  );
+  pairs.PKR_CNY_JIEHUI = attachComputed(
+    pkrCnyJiehui,
+    computeSettlementRates("PKR_CNY_JIEHUI", pairs.CNY_PKR.computedSell, pkrCnyJiehui),
+  );
+
   return {
     version: config.version ?? 2,
     updatedAt: config.updatedAt ?? null,
@@ -435,6 +495,8 @@ export const defaultReferenceRatesConfig = () => ({
     HKD_PKR: normalizeDerivedPairInput("HKD_PKR", {}),
     CNY_PKR: normalizeDerivedPairInput("CNY_PKR", {}),
     PKR_SWIFT: normalizeDerivedPairInput("PKR_SWIFT", {}),
+    USDT_CNY_JIEHUI: normalizeSettlementPairInput("USDT_CNY_JIEHUI", {}),
+    PKR_CNY_JIEHUI: normalizeSettlementPairInput("PKR_CNY_JIEHUI", {}),
   },
 });
 
@@ -448,6 +510,9 @@ export const parseAndBuildConfig = (body) => {
   }
   for (const pairId of DERIVED_PAIR_IDS) {
     pairs[pairId] = normalizeDerivedPairInput(pairId, body?.pairs?.[pairId] || {});
+  }
+  for (const pairId of SETTLEMENT_PAIR_IDS) {
+    pairs[pairId] = normalizeSettlementPairInput(pairId, body?.pairs?.[pairId] || {});
   }
   const factor = toNum(body?.pkrSwiftFactor);
   return {

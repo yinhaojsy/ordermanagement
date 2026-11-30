@@ -27,6 +27,8 @@ const TELEGRAM_DIRECTION_FLAGS = {
   "USDT>USD (INTL)": "🇭🇰",
   "CNY>USDT": "🇨🇳",
   "USDT>CNY": "🇨🇳",
+  "USDT>CNY (结汇)": "🇨🇳",
+  "PKR>CNY (结汇)": "🇵🇰",
 };
 
 export const emojiForTelegramDirection = (directionLabel) =>
@@ -103,9 +105,17 @@ export const loadBuiltReferenceRatesResponse = async () => {
   return buildReferenceRatesResponse(config);
 };
 
-/**
- * @param {ReturnType<typeof buildReferenceRatesResponse>} response
- */
+/** Insert a one-way 结汇 line immediately after its source direction. */
+const SETTLEMENT_INSERT_AFTER = {
+  CNY_USDT: { pairId: "USDT_CNY_JIEHUI", label: "USDT>CNY (结汇)", side: "buy" },
+  CNY_PKR: { pairId: "PKR_CNY_JIEHUI", label: "PKR>CNY (结汇)", side: "sell" },
+};
+
+const settlementQuotedRate = (pair, side) => {
+  if (!pair) return null;
+  return side === "buy" ? pair.computedBuy : pair.computedSell;
+};
+
 export const formatReferenceRatesTelegramMessage = (response) => {
   const pairs = response.pairs;
   const lines = [];
@@ -117,6 +127,15 @@ export const formatReferenceRatesTelegramMessage = (response) => {
       const flag = emojiForTelegramDirection(label);
       lines.push(`${flag}${label}: ${formatRate(value, decimals)}`);
     }
+
+    const settlement = SETTLEMENT_INSERT_AFTER[pairId];
+    if (!settlement) continue;
+    const settlementPair = pairs[settlement.pairId];
+    const flag = emojiForTelegramDirection(settlement.label);
+    const decimals = settlementPair?.displayDecimals ?? 3;
+    lines.push(
+      `${flag}${settlement.label}: ${formatRate(settlementQuotedRate(settlementPair, settlement.side), decimals)}`,
+    );
   }
 
   return [
