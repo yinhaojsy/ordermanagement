@@ -2194,7 +2194,7 @@
     "sectionDerived": "Derived pairs",
     "sectionDerivedDesc": "Rates computed from upstream pairs. Leave derived rate empty to use the auto value, or override it and apply markup/markdown tweaks.",
     "sectionSettlement": "Settlement (结汇)",
-    "sectionSettlementDesc": "Settlement rate = current direction rate × (1 + markup). On Telegram, USDT>CNY (结汇) is placed under USDT>CNY, and PKR>CNY (结汇) under PKR>CNY.",
+    "sectionSettlementDesc": "USDT>CNY (结汇) = current USDT>CNY × (1 − markdown). PKR>CNY (结汇) = current PKR>CNY × (1 + markup). On Telegram, each settlement line is placed under its source rate.",
     "settlementSource": "From {{direction}}: {{rate}}",
     "settlementRate": "Settlement rate",
     "modeSettlement": "Settlement",

@@ -16,8 +16,8 @@ export const DERIVED_PAIR_ORDER: ReferenceRatePairId[] = ["HKD_PKR", "CNY_PKR", 
 export const SETTLEMENT_PAIR_ORDER: ReferenceRatePairId[] = ["PKR_CNY_JIEHUI", "USDT_CNY_JIEHUI"];
 
 /**
- * Which published direction each 结汇 rate is marked up from.
- * USDT>CNY is the CNY/USDT buy; PKR>CNY is the CNY/PKR sell.
+ * Which published direction each 结汇 rate is adjusted from.
+ * USDT>CNY uses markdown on the CNY/USDT buy; PKR>CNY uses markup on the CNY/PKR sell.
  */
 export const SETTLEMENT_SOURCE: Record<
   "USDT_CNY_JIEHUI" | "PKR_CNY_JIEHUI",

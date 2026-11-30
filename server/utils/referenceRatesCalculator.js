@@ -197,12 +197,31 @@ export const normalizePairInput = (pairId, raw = {}) => {
 };
 
 /**
- * 结汇 quotes store only markup and panel decimals.
- * Rate = source direction × (1 + markup).
- * USDT>CNY is CNY/USDT buy; PKR>CNY is CNY/PKR sell.
+ * 结汇 quotes store one spread and panel decimals.
+ * USDT>CNY (结汇) = USDT>CNY × (1 − markdown).
+ * PKR>CNY (结汇) = PKR>CNY × (1 + markup).
+ * A previously saved USDT markup is read as markdown.
  */
 export const normalizeSettlementPairInput = (pairId, raw = {}) => {
-  const markup = toNum(raw.markup) ?? 0;
+  const markup = Math.max(0, toNum(raw.markup) ?? 0);
+  let markdown = Math.max(0, toNum(raw.markdown) ?? 0);
+  if (pairId === "USDT_CNY_JIEHUI") {
+    if (markdown === 0 && markup > 0) markdown = markup;
+    return withDisplayDecimals(
+      {
+        id: pairId,
+        label: PAIR_LABELS[pairId] || pairId,
+        kind: "settlement",
+        baseMode: "derived",
+        averageBase: null,
+        baseBuy: null,
+        baseSell: null,
+        markup: 0,
+        markdown,
+      },
+      raw,
+    );
+  }
   return withDisplayDecimals(
     {
       id: pairId,
@@ -212,7 +231,7 @@ export const normalizeSettlementPairInput = (pairId, raw = {}) => {
       averageBase: null,
       baseBuy: null,
       baseSell: null,
-      markup: Math.max(0, markup),
+      markup,
       markdown: 0,
     },
     raw,
@@ -228,11 +247,10 @@ const computeSettlementRates = (pairId, source, config) => {
   if (!hasPositive(source)) {
     return { buy: null, sell: null, error: "missing_source" };
   }
-  const rate = source * (1 + (config.markup ?? 0));
   if (pairId === "USDT_CNY_JIEHUI") {
-    return { buy: rate, sell: null, error: null };
+    return { buy: source * (1 - (config.markdown ?? 0)), sell: null, error: null };
   }
-  return { buy: null, sell: rate, error: null };
+  return { buy: null, sell: source * (1 + (config.markup ?? 0)), error: null };
 };
 
 export const normalizeDerivedPairInput = (pairId, raw = {}) => {

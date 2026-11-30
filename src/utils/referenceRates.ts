@@ -283,7 +283,24 @@ const normalizeSettlementInput = (
   pairId: ReferenceRatePairId,
   raw: ReferenceRatesUpdatePayload["pairs"][ReferenceRatePairId] = {},
 ) => {
-  const markup = toNum(raw?.markup) ?? 0;
+  const markup = Math.max(0, toNum(raw?.markup) ?? 0);
+  let markdown = Math.max(0, toNum(raw?.markdown) ?? 0);
+  const displayDecimals = clampDisplayDecimals(raw?.displayDecimals);
+  if (pairId === "USDT_CNY_JIEHUI") {
+    if (markdown === 0 && markup > 0) markdown = markup;
+    return {
+      id: pairId,
+      label: REFERENCE_RATE_PAIR_LABELS[pairId],
+      kind: "settlement" as const,
+      baseMode: "derived" as const,
+      averageBase: null,
+      baseBuy: null,
+      baseSell: null,
+      markup: 0,
+      markdown,
+      displayDecimals,
+    };
+  }
   return {
     id: pairId,
     label: REFERENCE_RATE_PAIR_LABELS[pairId],
@@ -292,13 +309,13 @@ const normalizeSettlementInput = (
     averageBase: null,
     baseBuy: null,
     baseSell: null,
-    markup: Math.max(0, markup),
+    markup,
     markdown: 0,
-    displayDecimals: clampDisplayDecimals(raw?.displayDecimals),
+    displayDecimals,
   };
 };
 
-/** USDT>CNY (结汇) lands on buy; PKR>CNY (结汇) lands on sell. Rate = source × (1 + markup). */
+/** USDT>CNY (结汇) = source × (1 − markdown). PKR>CNY (结汇) = source × (1 + markup). */
 const attachSettlement = (
   pairId: "USDT_CNY_JIEHUI" | "PKR_CNY_JIEHUI",
   source: number | null,
@@ -308,11 +325,10 @@ const attachSettlement = (
   if (!hasPositive(source)) {
     return attach(config, { buy: null, sell: null, error: "missing_source" });
   }
-  const rate = source! * (1 + config.markup);
   if (pairId === "USDT_CNY_JIEHUI") {
-    return attach(config, { buy: rate, sell: null, error: null });
+    return attach(config, { buy: source! * (1 - config.markdown), sell: null, error: null });
   }
-  return attach(config, { buy: null, sell: rate, error: null });
+  return attach(config, { buy: null, sell: source! * (1 + config.markup), error: null });
 };
 
 export const buildPreviewFromForm = (

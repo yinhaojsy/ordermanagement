@@ -2135,7 +2135,7 @@
     "sectionDerived": "推导汇率",
     "sectionDerivedDesc": "由上游汇率自动推导。留空则使用自动推导值，也可手动覆盖并配合上下浮微调。",
     "sectionSettlement": "结汇",
-    "sectionSettlementDesc": "结汇价 = 当前方向汇率 × (1 + 上浮)。发送到 Telegram 时，USDT>CNY（结汇）紧跟 USDT>CNY，PKR>CNY（结汇）紧跟 PKR>CNY。",
+    "sectionSettlementDesc": "USDT>CNY（结汇）= 当前 USDT>CNY × (1 − 下浮)。PKR>CNY（结汇）= 当前 PKR>CNY × (1 + 上浮)。发送到 Telegram 时，结汇行紧跟对应的原汇率行。",
     "settlementSource": "来自 {{direction}}：{{rate}}",
     "settlementRate": "结汇价",
     "modeSettlement": "结汇",

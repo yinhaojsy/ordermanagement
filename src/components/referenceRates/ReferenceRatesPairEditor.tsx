@@ -46,7 +46,9 @@ export default function ReferenceRatesPairEditor({
   const showBases = kind === "standalone" || kind === "benchmark";
   const showDerivedRate = kind === "derived";
   const showSpreads = kind === "standalone" || kind === "chain" || kind === "derived" || isSettlement;
-  const showMarkdown = showSpreads && !isSettlement && pairId !== "PKR_SWIFT";
+  const showMarkup = showSpreads && pairId !== "USDT_CNY_JIEHUI";
+  const showMarkdown =
+    pairId === "USDT_CNY_JIEHUI" || (showSpreads && !isSettlement && pairId !== "PKR_SWIFT");
   const settlementValue = preview.computedBuy ?? preview.computedSell;
 
   return (
@@ -182,19 +184,21 @@ export default function ReferenceRatesPairEditor({
           )}
           {showSpreads && (
             <>
-              <div>
-                <label className="mb-1 block text-sm font-medium">{t("referenceRates.markupPercent")}</label>
-                <input
-                  type="number"
-                  step="any"
-                  min="0"
-                  disabled={!canEdit}
-                  className="w-full rounded-lg border px-3 py-2 text-sm"
-                  value={form.markupPercent}
-                  onChange={(e) => onChange({ markupPercent: e.target.value })}
-                  onWheel={preventNumberInputWheel}
-                />
-              </div>
+              {showMarkup ? (
+                <div>
+                  <label className="mb-1 block text-sm font-medium">{t("referenceRates.markupPercent")}</label>
+                  <input
+                    type="number"
+                    step="any"
+                    min="0"
+                    disabled={!canEdit}
+                    className="w-full rounded-lg border px-3 py-2 text-sm"
+                    value={form.markupPercent}
+                    onChange={(e) => onChange({ markupPercent: e.target.value })}
+                    onWheel={preventNumberInputWheel}
+                  />
+                </div>
+              ) : null}
               {showMarkdown ? (
                 <div>
                   <label className="mb-1 block text-sm font-medium">{t("referenceRates.markdownPercent")}</label>

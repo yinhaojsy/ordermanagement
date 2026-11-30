@@ -83,6 +83,10 @@ const formToPayloadPair = (
     return { markup, markdown, displayDecimals };
   }
 
+  if (pairId === "USDT_CNY_JIEHUI") {
+    return { markdown, displayDecimals };
+  }
+
   if (SETTLEMENT_PAIR_ORDER.includes(pairId)) {
     return { markup, displayDecimals };
   }
@@ -160,6 +164,14 @@ const responsePairToForm = (
       ...emptyFormPair(pairId),
       markupPercent: fractionToDisplayPercent(p.markup),
       markdownPercent: fractionToDisplayPercent(p.markdown),
+      displayDecimals: String(p.displayDecimals ?? 3),
+    };
+  }
+  if (pairId === "USDT_CNY_JIEHUI") {
+    const markdownFraction = p.markdown > 0 ? p.markdown : p.markup;
+    return {
+      ...emptyFormPair(pairId),
+      markdownPercent: fractionToDisplayPercent(markdownFraction),
       displayDecimals: String(p.displayDecimals ?? 3),
     };
   }
@@ -246,7 +258,7 @@ export default function ReferenceRatesPage() {
         baseBuy: null,
         baseSell: null,
         markup: p?.markup ?? 0,
-        markdown: 0,
+        markdown: p?.markdown ?? 0,
         displayDecimals: p?.displayDecimals,
       });
     });
