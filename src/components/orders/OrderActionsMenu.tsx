@@ -13,6 +13,8 @@ interface OrderActionsMenuProps {
   onCancel: (orderId: number) => void;
   onDelete: (orderId: number) => void;
   onCopy?: (order: Order) => void;
+  onAudit?: (orderId: number) => void;
+  canViewOrderAuditTrail?: boolean;
   canCancelOrder: boolean;
   canDeleteOrder: boolean;
   canEditAnyOrder: boolean;
@@ -41,6 +43,8 @@ export function OrderActionsMenu({
   onCancel,
   onDelete,
   onCopy,
+  onAudit,
+  canViewOrderAuditTrail = false,
   canCancelOrder,
   canDeleteOrder,
   canEditAnyOrder,
@@ -124,6 +128,19 @@ export function OrderActionsMenu({
         onClick={() => onView(order.id)}
       >
         {t("orders.view")}
+      </button>,
+    );
+  }
+
+  if (canViewOrderAuditTrail && onAudit) {
+    buttons.push(
+      <button
+        key="audit"
+        type="button"
+        className="w-full text-left px-4 py-2 text-sm text-blue-600 hover:bg-slate-50"
+        onClick={() => onAudit(order.id)}
+      >
+        {t("orders.auditTrail")}
       </button>,
     );
   }

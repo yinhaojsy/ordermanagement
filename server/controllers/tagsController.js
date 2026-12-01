@@ -1,5 +1,7 @@
 import { db } from "../db.js";
 import { scheduleCacheSync } from "../services/cacheSyncBroadcast.js";
+import { getUserIdFromHeader } from "../utils/auth.js";
+import { withCompletedOrderTagAudit } from "../services/orderAudit.js";
 
 export const listTags = (_req, res, next) => {
   try {
@@ -276,7 +278,10 @@ export const batchAssignTags = (req, res, next) => {
     });
 
     try {
-      const insertedCount = assignTags(validEntityIds, validTagIds);
+      const userId = getUserIdFromHeader(req);
+      const insertedCount = entityType === "order"
+        ? withCompletedOrderTagAudit(validEntityIds, userId, () => assignTags(validEntityIds, validTagIds))
+        : assignTags(validEntityIds, validTagIds);
       console.log(`Successfully inserted ${insertedCount} tag assignments`);
 
       res.json({ 
@@ -356,7 +361,10 @@ export const batchUnassignTags = (req, res, next) => {
       return deleted;
     });
 
-    const removedCount = unassign(validEntityIds, validTagIds);
+    const userId = getUserIdFromHeader(req);
+    const removedCount = entityType === "order"
+      ? withCompletedOrderTagAudit(validEntityIds, userId, () => unassign(validEntityIds, validTagIds))
+      : unassign(validEntityIds, validTagIds);
 
     const scopes = ["tags"];
     if (entityType === "order") scopes.push("orders");

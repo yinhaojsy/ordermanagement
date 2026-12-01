@@ -73,6 +73,7 @@ const ACTION_GROUPS = [
     actions: [
       { key: "createOrder", labelKey: "roles.createOrder" },
       { key: "editAnyOrder", labelKey: "roles.editAnyOrder" },
+      { key: "viewOrderAuditTrail", labelKey: "roles.viewOrderAuditTrail" },
       { key: "cancelOrder", labelKey: "roles.cancelOrder" },
       { key: "deleteOrder", labelKey: "roles.deleteOrder" },
       { key: "deleteManyOrders", labelKey: "roles.deleteManyOrders" },

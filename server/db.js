@@ -1257,6 +1257,7 @@ const seedData = () => {
             updateCurrency: true,
             cancelOrder: true,
             editAnyOrder: true,
+            viewOrderAuditTrail: true,
             deleteOrder: true,
             deleteManyOrders: true,
             pinOrders: true,
@@ -1601,6 +1602,17 @@ const migrateDatabase = () => {
         changedAt TEXT NOT NULL,
         beforeJson TEXT,
         afterJson TEXT,
+        FOREIGN KEY(orderId) REFERENCES orders(id) ON DELETE CASCADE,
+        FOREIGN KEY(changedBy) REFERENCES users(id)
+      );`,
+    ).run();
+
+    db.prepare(
+      `CREATE TABLE IF NOT EXISTS order_audit_pending (
+        orderId INTEGER PRIMARY KEY,
+        changedBy INTEGER,
+        startedAt TEXT NOT NULL,
+        beforeJson TEXT NOT NULL,
         FOREIGN KEY(orderId) REFERENCES orders(id) ON DELETE CASCADE,
         FOREIGN KEY(changedBy) REFERENCES users(id)
       );`,
@@ -2111,6 +2123,32 @@ const migrateDatabase = () => {
         }
       });
       db.prepare("INSERT INTO _schema_migrations (key) VALUES ('dashboard_section_permissions_v1')").run();
+    }
+
+    const orderAuditPermission = db
+      .prepare("SELECT 1 FROM _schema_migrations WHERE key = ?")
+      .get("order_audit_trail_permission_v1");
+    if (!orderAuditPermission) {
+      const rolesForOrderAudit = db.prepare("SELECT id, name, permissions FROM roles").all();
+      rolesForOrderAudit.forEach((role) => {
+        try {
+          const permissions = JSON.parse(role.permissions);
+          if (!permissions.actions) permissions.actions = {};
+          const grant =
+            role.name === "admin" || permissions.actions.editAnyOrder === true;
+          if (grant && permissions.actions.viewOrderAuditTrail !== true) {
+            permissions.actions.viewOrderAuditTrail = true;
+            db.prepare("UPDATE roles SET permissions = @permissions, updatedAt = @updatedAt WHERE id = @id").run({
+              id: role.id,
+              permissions: JSON.stringify(permissions),
+              updatedAt: new Date().toISOString(),
+            });
+          }
+        } catch (error) {
+          console.error(`Error migrating order audit permission for role ${role.id}:`, error);
+        }
+      });
+      db.prepare("INSERT INTO _schema_migrations (key) VALUES ('order_audit_trail_permission_v1')").run();
     }
   } catch (error) {
     console.error("Migration error:", error);

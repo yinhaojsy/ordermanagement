@@ -19,6 +19,8 @@ import {
 import { APP_DISPLAY_NAME_EN_KEY, APP_DISPLAY_NAME_ZH_KEY } from "../constants/appBrandSettings";
 import { tagsFromCacheSyncPayload } from "../utils/cacheSyncTags";
 import { useThemePreferences, isLightColor } from "../hooks/useThemePreferences";
+import FloatingPanelToggles from "../components/layout/FloatingPanelToggles";
+import ProfitFloatingPanel from "../components/profit/ProfitFloatingPanel";
 import ReferenceRatesFloatingPanel from "../components/referenceRates/ReferenceRatesFloatingPanel";
 import { getSseUrl } from "../utils/authToken";
 import { useLogoutMutation } from "../services/api";
@@ -774,6 +776,7 @@ export default function AppLayout() {
             </button>
             {user && (
               <>
+                <FloatingPanelToggles />
                 {/* Notification Bell */}
                 <div className="relative" ref={notificationDropdownRef}>
                   <button
@@ -906,6 +909,7 @@ export default function AppLayout() {
         </main>
       </div>
       {user ? <ReferenceRatesFloatingPanel /> : null}
+      {user ? <ProfitFloatingPanel /> : null}
     </div>
   );
 }

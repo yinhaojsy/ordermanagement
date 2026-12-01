@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState, type PointerEvent as ReactPoi
 import { useTranslation } from "react-i18next";
 import { Link } from "react-router-dom";
 import { useGetReferenceRatesQuery } from "../../services/api";
+import { RATES_PANEL_HIDDEN_KEY, useFloatingPanelHidden } from "../../hooks/useFloatingPanelHidden";
 import { useReferenceRatesPanelLayout } from "../../hooks/useReferenceRatesPanelLayout";
 import { hasActionPermission, hasSectionAccess } from "../../utils/permissions";
 import { useAppSelector } from "../../app/hooks";
@@ -16,12 +17,14 @@ export default function ReferenceRatesFloatingPanel() {
   const { t, i18n } = useTranslation();
   const user = useAppSelector((s) => s.auth.user);
   const canDisplayPanel = hasActionPermission(user, "displayReferenceRatesPanel");
+  const { hidden } = useFloatingPanelHidden(RATES_PANEL_HIDDEN_KEY);
+  const shown = Boolean(user) && canDisplayPanel && !hidden;
   const canOpenConfig = hasSectionAccess(user, "referenceRates");
 
   const { data, isLoading, isError } = useGetReferenceRatesQuery(undefined, {
-    skip: !user || !canDisplayPanel,
+    skip: !shown,
     refetchOnMountOrArgChange: true,
-    pollingInterval: canDisplayPanel ? 30_000 : 0,
+    pollingInterval: shown ? 30_000 : 0,
   });
   const { collapsed, setCollapsed, position, persistPosition, clampPosition, pairOrder, reorderPairs } =
     useReferenceRatesPanelLayout();
@@ -108,7 +111,7 @@ export default function ReferenceRatesFloatingPanel() {
     }
   };
 
-  if (!user || !canDisplayPanel) return null;
+  if (!shown) return null;
 
   return (
     <div

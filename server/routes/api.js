@@ -95,6 +95,7 @@ import {
   deleteOrder,
   getOrderDetails,
   getOrderChanges,
+  commitOrderAudit,
   processOrder,
   addReceipt,
   addBeneficiary,
@@ -457,7 +458,8 @@ protectedRouter.get("/orders/export", section("orders"), action("exportOrder"), 
 protectedRouter.get("/orders/pins", section("orders"), getPinnedOrderIds);
 protectedRouter.put("/orders/pins/reorder", section("orders"), reorderPinnedOrders);
 protectedRouter.post("/orders", section("orders"), action("createOrder"), createOrder);
-protectedRouter.get("/orders/:id/changes", section("orders"), getOrderChanges);
+protectedRouter.get("/orders/:id/changes", section("orders"), action("viewOrderAuditTrail"), getOrderChanges);
+protectedRouter.post("/orders/:id/audit/commit", section("orders"), commitOrderAudit);
 protectedRouter.get("/orders/:id/details", section("orders"), getOrderDetails);
 protectedRouter.post("/orders/:id/process", section("orders"), processOrder);
 protectedRouter.post("/orders/:id/receipts", section("orders"), upload.single("file"), addReceipt);

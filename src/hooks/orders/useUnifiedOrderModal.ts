@@ -3,6 +3,7 @@ import {
   useAddOrderMutation,
   useUpdateOrderMutation,
   useUpdateOrderStatusMutation,
+  useCommitOrderAuditMutation,
   useGetOrderDetailsQuery,
   useGetCustomerFundingBalancesQuery,
   useGetCustomerLedgerBalanceQuery,
@@ -152,6 +153,7 @@ export function useUnifiedOrderModal(
   const [addOrder] = useAddOrderMutation();
   const [updateOrder] = useUpdateOrderMutation();
   const [updateOrderStatus] = useUpdateOrderStatusMutation();
+  const [commitOrderAudit] = useCommitOrderAuditMutation();
   const [addReceipt] = useAddReceiptMutation();
   const [addPayment] = useAddPaymentMutation();
   const [deleteReceipt] = useDeleteReceiptMutation();
@@ -816,6 +818,7 @@ export function useUnifiedOrderModal(
       return;
     }
 
+    let auditOrderId: number | null = null;
     isSubmittingRef.current = true;
     setIsSaving(true);
     try {
@@ -823,9 +826,15 @@ export function useUnifiedOrderModal(
       let orderId: number;
       if (editingOrderId && orderDetails?.order) {
         orderId = editingOrderId;
+        const alreadyCompleted = orderDetails.order.status === "completed";
+        if (alreadyCompleted) auditOrderId = orderId;
         await updateOrder({
           id: orderId,
-          data: { ...payload, customerId: orderDetails.order.customerId } as any,
+          data: {
+            ...payload,
+            customerId: orderDetails.order.customerId,
+            ...(alreadyCompleted ? { deferAudit: true } : {}),
+          } as any,
         }).unwrap();
         // Delete all existing profits/SCs (including confirmed ones) then recreate and confirm
         await replaceProfitsAndSCs(orderId, resolvedProfitLines, resolvedScLines, true);
@@ -854,6 +863,13 @@ export function useUnifiedOrderModal(
       console.error(err);
       alert(err?.data?.message || err?.message || "Failed to complete order");
     } finally {
+      if (auditOrderId != null) {
+        try {
+          await commitOrderAudit(auditOrderId).unwrap();
+        } catch {
+          /* The status update already stored the change, or nothing was pending. */
+        }
+      }
       isSubmittingRef.current = false;
       setIsSaving(false);
     }

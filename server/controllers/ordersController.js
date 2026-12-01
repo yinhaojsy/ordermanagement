@@ -42,6 +42,12 @@ import {
   normalizeOrderMode,
   ORDER_MODE_LEDGER_SWAP,
 } from "../utils/orderMode.js";
+import {
+  openCompletedOrderAudit,
+  commitCompletedOrderAudit,
+  commitOpenedOrderAudit,
+  listOrderAuditEntries,
+} from "../services/orderAudit.js";
 
 function ledgerSwapFunding(order, fundedFromRaw) {
   if (isLedgerSwapOrder(order)) {
@@ -184,50 +190,6 @@ function reverseCashServiceChargeAccountEffects(serviceCharge, orderId, reasonLa
       `Order #${orderId} - Reversal of service charge borne by company (${reasonLabel})`,
       new Date().toISOString(),
     );
-  }
-}
-
-const ORDER_AUDIT_FIELDS = [
-  "customerId",
-  "fromCurrency",
-  "toCurrency",
-  "amountBuy",
-  "amountSell",
-  "rate",
-  "status",
-  "remarks",
-  "buyAccountId",
-  "sellAccountId",
-  "handlerId",
-  "orderType",
-  "orderMode",
-];
-
-function pickOrderAuditSnapshot(row) {
-  if (!row) return null;
-  const out = {};
-  for (const k of ORDER_AUDIT_FIELDS) {
-    if (Object.prototype.hasOwnProperty.call(row, k)) {
-      out[k] = row[k];
-    }
-  }
-  return out;
-}
-
-function insertOrderChange(orderId, userId, beforeRow, afterRow) {
-  try {
-    db.prepare(
-      `INSERT INTO order_changes (orderId, changedBy, changedAt, beforeJson, afterJson)
-       VALUES (?, ?, ?, ?, ?);`,
-    ).run(
-      orderId,
-      userId || null,
-      new Date().toISOString(),
-      JSON.stringify(pickOrderAuditSnapshot(beforeRow)),
-      JSON.stringify(pickOrderAuditSnapshot(afterRow)),
-    );
-  } catch (e) {
-    console.error("[insertOrderChange]", e);
   }
 }
 
@@ -1893,6 +1855,8 @@ export const updateOrder = async (req, res, next) => {
     const updates = req.body || {};
     const { tagIds, ...orderUpdates } = updates;
     const userId = getUserIdFromHeader(req);
+    let auditOpened = false;
+    const deferAudit = updates.deferAudit === true || updates.deferAudit === "true";
     
     // Check if order exists and get existing profit/service charge data
     const existingOrder = db
@@ -1903,8 +1867,6 @@ export const updateOrder = async (req, res, next) => {
     if (!existingOrder) {
       return res.status(404).json({ message: "Order not found" });
     }
-
-    const beforeAuditRow = db.prepare("SELECT * FROM orders WHERE id = ?").get(id);
 
     if (!userId) {
       return res.status(401).json({ message: "User ID is required" });
@@ -2130,6 +2092,8 @@ export const updateOrder = async (req, res, next) => {
       return res.status(400).json({ message: "No valid fields to update" });
     }
 
+    auditOpened = openCompletedOrderAudit(Number(id), userId);
+
     // Handle null values properly (to clear fields)
     const updateValues = {};
     fieldsToUpdate.forEach(field => {
@@ -2213,9 +2177,8 @@ export const updateOrder = async (req, res, next) => {
       )
       .all(id);
 
-    const afterAuditRow = db.prepare("SELECT * FROM orders WHERE id = ?").get(id);
-    if (beforeAuditRow && afterAuditRow) {
-      insertOrderChange(Number(id), userId, beforeAuditRow, afterAuditRow);
+    if (auditOpened && !deferAudit) {
+      commitCompletedOrderAudit(Number(id));
     }
 
     trySyncCompletedOrderLedger(Number(id), userId);
@@ -2233,17 +2196,25 @@ export const updateOrder = async (req, res, next) => {
 export const getOrderChanges = (req, res, next) => {
   try {
     const { id } = req.params;
-    const rows = db
-      .prepare(
-        `SELECT oc.id, oc.orderId, oc.changedBy, oc.changedAt, oc.beforeJson, oc.afterJson,
-                u.name as changedByName
-         FROM order_changes oc
-         LEFT JOIN users u ON u.id = oc.changedBy
-         WHERE oc.orderId = ?
-         ORDER BY oc.changedAt DESC, oc.id DESC;`,
-      )
-      .all(id);
-    res.json(rows);
+    const order = db.prepare("SELECT id FROM orders WHERE id = ?;").get(id);
+    if (!order) {
+      return res.status(404).json({ message: "Order not found" });
+    }
+    res.json(listOrderAuditEntries(id));
+  } catch (error) {
+    next(error);
+  }
+};
+
+export const commitOrderAudit = (req, res, next) => {
+  try {
+    const { id } = req.params;
+    const order = db.prepare("SELECT id FROM orders WHERE id = ?;").get(id);
+    if (!order) {
+      return res.status(404).json({ message: "Order not found" });
+    }
+    commitCompletedOrderAudit(Number(id));
+    res.json({ success: true });
   } catch (error) {
     next(error);
   }
@@ -2394,6 +2365,8 @@ export const updateOrderStatus = async (req, res, next) => {
          ORDER BY t.name ASC;`
       )
       .all(id);
+
+    commitCompletedOrderAudit(Number(id));
 
     res.json({
       ...row,
@@ -3720,8 +3693,10 @@ export const deleteReceipt = (req, res, next) => {
     }
 
     const orderId = receipt.orderId;
+    const auditOpened = openCompletedOrderAudit(orderId, userId);
     db.prepare("DELETE FROM order_receipts WHERE id = ?;").run(receiptId);
 
+    commitOpenedOrderAudit(orderId, auditOpened);
     res.json({ success: true, orderId });
     trySyncCompletedOrderLedger(Number(orderId), userId);
     notifyOrderFinancial(
@@ -3802,6 +3777,7 @@ export const confirmReceipt = (req, res, next) => {
       }
     }
 
+    const auditOpened = openCompletedOrderAudit(receipt.orderId, userId);
     db.prepare("UPDATE order_receipts SET status = 'confirmed' WHERE id = ?;").run(receiptId);
 
     if (!isCustomerBalanceFunded(receipt) && receipt.accountId) {
@@ -3864,6 +3840,7 @@ export const confirmReceipt = (req, res, next) => {
       }
     }
 
+    commitOpenedOrderAudit(receipt.orderId, auditOpened);
     res.json(receiptWithUrl);
     if (orderForReceipt?.customerId) {
       scheduleCacheSync({
@@ -4044,8 +4021,10 @@ export const deletePayment = (req, res, next) => {
     }
 
     const orderId = payment.orderId;
+    const auditOpened = openCompletedOrderAudit(orderId, userId);
     db.prepare("DELETE FROM order_payments WHERE id = ?;").run(paymentId);
 
+    commitOpenedOrderAudit(orderId, auditOpened);
     res.json({ success: true, orderId });
     trySyncCompletedOrderLedger(Number(orderId), userId);
     notifyOrderFinancial(
@@ -4125,6 +4104,7 @@ export const confirmPayment = (req, res, next) => {
       }
     }
 
+    const auditOpened = openCompletedOrderAudit(payment.orderId, userId);
     db.prepare("UPDATE order_payments SET status = 'confirmed' WHERE id = ?;").run(paymentId);
 
     if (!isCustomerBalanceFunded(payment) && payment.accountId) {
@@ -4161,6 +4141,7 @@ export const confirmPayment = (req, res, next) => {
       imagePath: confirmedPayment.imagePath.startsWith('data:') ? confirmedPayment.imagePath : getFileUrl(confirmedPayment.imagePath),
     };
 
+    commitOpenedOrderAudit(payment.orderId, auditOpened);
     res.json(paymentWithUrl);
     trySyncCompletedOrderLedger(Number(payment.orderId), userId);
     notifyOrderFinancial(
@@ -4516,8 +4497,10 @@ export const deleteServiceCharge = (req, res, next) => {
       }
     }
 
+    const auditOpened = openCompletedOrderAudit(serviceCharge.orderId, userId);
     db.prepare("DELETE FROM order_service_charges WHERE id = ?;").run(serviceChargeId);
 
+    commitOpenedOrderAudit(serviceCharge.orderId, auditOpened);
     res.json({ success: true, orderId: serviceCharge.orderId });
     trySyncCompletedOrderLedger(Number(serviceCharge.orderId), userId);
     notifyOrderFinancial(
@@ -4567,6 +4550,7 @@ export const confirmServiceCharge = (req, res, next) => {
       return;
     }
 
+    const auditOpened = openCompletedOrderAudit(serviceCharge.orderId, userId);
     db.prepare("UPDATE order_service_charges SET status = 'confirmed' WHERE id = ?;").run(serviceChargeId);
     applyCashServiceChargeAccountEffects(serviceCharge, serviceCharge.orderId);
 
@@ -4580,6 +4564,7 @@ export const confirmServiceCharge = (req, res, next) => {
       )
       .get(serviceChargeId);
 
+    commitOpenedOrderAudit(serviceCharge.orderId, auditOpened);
     res.json(confirmedServiceCharge);
     const orderForSync = db.prepare("SELECT customerId FROM orders WHERE id = ?;").get(serviceCharge.orderId);
     if (orderForSync?.customerId) {

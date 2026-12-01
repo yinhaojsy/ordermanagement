@@ -750,6 +750,7 @@ export const clearDatabase = (req, res, next) => {
       "approval_requests",
       "notifications",
       "user_notification_preferences",
+      "order_audit_pending",
       "order_changes",
       "order_receipts",
       "order_payments",

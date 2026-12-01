@@ -11,6 +11,7 @@ import type {
   User,
   Role,
   Order,
+  OrderAuditEntry,
   OrderInput,
   OrderStatus,
   OrderReceipt,
@@ -1025,7 +1026,7 @@ export const api = createApi({
     }),
     updateOrder: builder.mutation<
       Order,
-      { id: number; data: Partial<OrderInput> }
+      { id: number; data: Partial<OrderInput> & { deferAudit?: boolean } }
     >({
       query: ({ id, data }) => ({
         url: `orders/${id}`,
@@ -1040,6 +1041,16 @@ export const api = createApi({
         if (res?.customerId) tags.push(...customerLedgerTagsForCustomer(res.customerId));
         return tags;
       },
+    }),
+    getOrderChanges: builder.query<OrderAuditEntry[], number>({
+      query: (id) => `orders/${id}/changes`,
+      providesTags: (_res, _err, id) => [{ type: "Order", id, variant: "CHANGES" }],
+    }),
+    commitOrderAudit: builder.mutation<{ success: boolean }, number>({
+      query: (id) => ({
+        url: `orders/${id}/audit/commit`,
+        method: "POST",
+      }),
     }),
     updateOrderStatus: builder.mutation<
       Order & { affectedAccountIds?: number[] },
@@ -2879,6 +2890,8 @@ export const {
   useReorderPinnedOrdersMutation,
   useAddOrderMutation,
   useUpdateOrderMutation,
+  useGetOrderChangesQuery,
+  useCommitOrderAuditMutation,
   useUpdateOrderStatusMutation,
   useDeleteOrderMutation,
   useGetOrderDetailsQuery,

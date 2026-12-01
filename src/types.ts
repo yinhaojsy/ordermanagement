@@ -581,6 +581,39 @@ export interface ExpenseInput {
   isImported?: boolean;
 }
 
+export interface OrderAuditLine {
+  amount: number;
+  currency?: string;
+  accountId: number | null;
+  accountName: string | null;
+  fundedFrom: "cash" | "customer_balance";
+}
+
+export interface OrderAuditChange {
+  field:
+    | "amountBuy"
+    | "amountSell"
+    | "remarks"
+    | "tags"
+    | "receipts"
+    | "payments"
+    | "serviceCharges"
+    | "buyAccount"
+    | "sellAccount";
+  currency?: string;
+  before: number | string | null | string[] | OrderAuditLine[];
+  after: number | string | null | string[] | OrderAuditLine[];
+}
+
+export interface OrderAuditEntry {
+  id: number;
+  orderId: number;
+  changedBy?: number | null;
+  changedByName?: string | null;
+  changedAt: string;
+  changes: OrderAuditChange[];
+}
+
 export interface ExpenseChange {
   id: number;
   expenseId: number;

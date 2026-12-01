@@ -11,6 +11,7 @@ import { AccountTooltip } from "../components/orders/AccountTooltip";
 import { SearchableSelect } from "../components/common/SearchableSelect";
 import { OrdersFilters } from "../components/orders/OrdersFilters";
 import { OrdersTable } from "../components/orders/OrdersTable";
+import { OrderAuditTrailModal } from "../components/orders/OrderAuditTrailModal";
 import { OrdersColumnDropdown } from "../components/orders/OrdersColumnDropdown";
 import { CreateCustomerModal } from "../components/orders/CreateCustomerModal";
 import { CustomerLedgerEntryFormModal } from "../components/customers/CustomerLedgerEntryFormModal";
@@ -351,6 +352,7 @@ export default function OrdersPage() {
   const [addCustomerBeneficiary] = useAddCustomerBeneficiaryMutation();
 
   const [openMenuId, setOpenMenuId] = useState<number | null>(null);
+  const [viewAuditTrailOrderId, setViewAuditTrailOrderId] = useState<number | null>(null);
   const [menuPositionAbove, setMenuPositionAbove] = useState<{ [key: number]: boolean }>({});
   const [isBatchTagMode, setIsBatchTagMode] = useState(false);
   const [isTagModalOpen, setIsTagModalOpen] = useState(false);
@@ -1116,6 +1118,7 @@ export default function OrdersPage() {
   const canDeleteOrder = hasActionPermission(authUser, "deleteOrder");
   const canDeleteManyOrders = hasActionPermission(authUser, "deleteManyOrders");
   const canEditAnyOrder = hasActionPermission(authUser, "editAnyOrder");
+  const canViewOrderAuditTrail = hasActionPermission(authUser, "viewOrderAuditTrail");
 
   // Action buttons and status tone are now handled by OrderActionsMenu component
 
@@ -1494,6 +1497,11 @@ export default function OrdersPage() {
                 setViewModalOrderId(orderId);
                 setOpenMenuId(null);
               }}
+              onAudit={(orderId) => {
+                setOpenMenuId(null);
+                setViewAuditTrailOrderId(orderId);
+              }}
+              canViewOrderAuditTrail={canViewOrderAuditTrail}
               onCopy={async (order) => {
                 setOpenMenuId(null);
                 try {
@@ -1633,6 +1641,13 @@ export default function OrdersPage() {
         }}
         onSubmit={handleCreateCustomer}
       />
+
+      {viewAuditTrailOrderId != null && (
+        <OrderAuditTrailModal
+          orderId={viewAuditTrailOrderId}
+          onClose={() => setViewAuditTrailOrderId(null)}
+        />
+      )}
 
       {viewModalOrderId && orderDetails && (
         <ViewOrderModal

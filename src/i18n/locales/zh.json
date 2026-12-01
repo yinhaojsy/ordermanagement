@@ -563,6 +563,7 @@
     "processOrder": "处理订单",
     "cancelOrder": "取消订单",
     "editAnyOrder": "编辑任意状态的订单",
+    "viewOrderAuditTrail": "查看订单修改日志",
     "deleteOrder": "删除订单",
     "deleteManyOrders": "删除多个订单",
     "deleteExpense": "删除开支",
@@ -702,6 +703,20 @@
     "createAllBatch": "全部创建",
     "process": "处理",
     "view": "查看",
+    "auditTrail": "修改日志",
+    "auditTrailTitle": "修改日志 - 订单 #{{id}}",
+    "changeHistory": "变更记录",
+    "noAuditChanges": "此订单没有已记录的变更。",
+    "auditAmountBuy": "买入金额",
+    "auditAmountSell": "卖出金额",
+    "auditRemarks": "备注",
+    "auditTags": "标签",
+    "auditReceipts": "收款",
+    "auditPayments": "付款",
+    "auditServiceCharges": "服务费",
+    "auditBuyAccount": "收款账户",
+    "auditSellAccount": "付款账户",
+    "auditEmpty": "无",
     "copy": "复制",
     "orderCopied": "订单已复制到剪贴板",
     "orderCopyFailed": "无法复制订单",
@@ -2172,6 +2187,14 @@
     "readOnlyHint": "您没有编辑参考汇率的权限。",
     "lastUpdated": "最后更新",
     "expandPanel": "展开参考汇率面板",
-    "collapsePanel": "收起参考汇率面板"
+    "collapsePanel": "收起参考汇率面板",
+    "showPanel": "显示汇率面板",
+    "hidePanel": "隐藏汇率面板"
+  },
+  "profitPanel": {
+    "shortTitle": "利润",
+    "loadError": "无法加载利润",
+    "show": "显示利润面板",
+    "hide": "隐藏利润面板"
   }
 }

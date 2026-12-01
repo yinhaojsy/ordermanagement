@@ -564,6 +564,7 @@
     "processOrder": "Process order",
     "cancelOrder": "Cancel order",
     "editAnyOrder": "Edit orders of any status",
+    "viewOrderAuditTrail": "View Order Audit Trail",
     "deleteOrder": "Delete order",
     "deleteManyOrders": "Delete multiple orders",
     "deleteExpense": "Delete expense",
@@ -707,6 +708,20 @@
     "createAllBatch": "Create all",
     "process": "Process",
     "view": "View",
+    "auditTrail": "Audit Trail",
+    "auditTrailTitle": "Audit Trail - Order #{{id}}",
+    "changeHistory": "Change History",
+    "noAuditChanges": "No changes recorded for this order.",
+    "auditAmountBuy": "Amount buy",
+    "auditAmountSell": "Amount sell",
+    "auditRemarks": "Remarks",
+    "auditTags": "Tags",
+    "auditReceipts": "Receipts",
+    "auditPayments": "Payments",
+    "auditServiceCharges": "Service charges",
+    "auditBuyAccount": "Receipt account",
+    "auditSellAccount": "Payment account",
+    "auditEmpty": "None",
     "copy": "Copy",
     "orderCopied": "Order copied to clipboard",
     "orderCopyFailed": "Could not copy order",
@@ -2231,6 +2246,14 @@
     "readOnlyHint": "You do not have permission to edit reference rates.",
     "lastUpdated": "Last updated",
     "expandPanel": "Expand reference rates panel",
-    "collapsePanel": "Collapse reference rates panel"
+    "collapsePanel": "Collapse reference rates panel",
+    "showPanel": "Show rates panel",
+    "hidePanel": "Hide rates panel"
+  },
+  "profitPanel": {
+    "shortTitle": "Profit",
+    "loadError": "Could not load profit",
+    "show": "Show profit panel",
+    "hide": "Hide profit panel"
   }
 }
