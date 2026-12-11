@@ -1,17 +1,20 @@
 import { useState, useCallback, useMemo, useRef, useEffect } from "react";
 import type { OrderFilters, OrderQueryParams, DatePreset } from "../../types/orders";
 import { getCurrentWeekRange, getLastWeekRange, getCurrentMonthRange, getLastMonthRange } from "../../utils/orders/datePresets";
+import { expandCurrencyPairs } from "../../utils/orders/currencyPairs";
 
 const defaultFilters: OrderFilters = {
   datePreset: 'all',
   dateFrom: null,
   dateTo: null,
   handlerId: null,
+  createdById: null,
   customerId: null,
   currencyPairs: [],
   accountSearch: "",
   status: null,
   tagIds: [],
+  untagged: false,
 };
 
 export function useOrdersFilters(
@@ -63,14 +66,16 @@ export function useOrdersFilters(
     if (filterState.dateFrom) params.dateFrom = filterState.dateFrom;
     if (filterState.dateTo) params.dateTo = filterState.dateTo;
     if (filterState.handlerId !== null) params.handlerId = filterState.handlerId;
+    if (filterState.createdById !== null) params.createdById = filterState.createdById;
     if (filterState.customerId !== null) params.customerId = filterState.customerId;
     if (filterState.currencyPairs.length > 0) {
-      params.currencyPairs = filterState.currencyPairs.join(',');
+      params.currencyPairs = expandCurrencyPairs(filterState.currencyPairs).join(',');
     }
     const accountSearch = (accountSearchOverride ?? filterState.accountSearch).trim();
     if (accountSearch) params.accountSearch = accountSearch;
     if (filterState.status) params.status = filterState.status;
     if (filterState.tagIds.length > 0) params.tagIds = filterState.tagIds.join(',');
+    if (filterState.untagged) params.untagged = true;
     
     if (includePagination) {
       params.page = page ?? currentPage;

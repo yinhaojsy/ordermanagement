@@ -5,6 +5,7 @@ import { SearchableSelect } from "../common/SearchableSelect";
 import type { OrderFilters, DatePreset } from "../../types/orders";
 import type { OrderStatus, Tag, Customer, User, Currency } from "../../types";
 import { isUserSuspended } from "../../utils/users/activeUsers";
+import { canonicalCurrencyPair, uniqueCanonicalCurrencyPairs } from "../../utils/orders/currencyPairs";
 
 interface OrdersFiltersProps {
   filters: OrderFilters;
@@ -28,9 +29,9 @@ interface OrdersFiltersProps {
   customers: import("../../types").CustomerOption[];
   currencyPairs: string[];
   tags: Tag[];
-  selectedTagNames: string[];
   tagFilterLabel: string;
-  // Profit summary
+  // Profit summary (only for roles that can view dashboard stats)
+  canViewProfit?: boolean;
   totalCalculatedProfit?: number | null;
   totalCalculatedProfitCurrency?: string | null;
   isOrdersLoading?: boolean;
@@ -56,8 +57,8 @@ export function OrdersFilters({
   customers,
   currencyPairs,
   tags,
-  selectedTagNames,
   tagFilterLabel,
+  canViewProfit = false,
   totalCalculatedProfit,
   totalCalculatedProfitCurrency,
   isOrdersLoading = false,
@@ -67,19 +68,22 @@ export function OrdersFilters({
   // Calculate active filter count
   const activeFilterCount = useMemo(() => {
     return Object.entries(filters).filter(([, v]) => {
+      if (typeof v === "boolean") return v;
       return v !== null && v !== 'all' && v !== 'custom' && (Array.isArray(v) ? v.length > 0 : v !== "");
     }).length;
   }, [filters]);
 
+  const tagSelectionCount = filters.tagIds.length + (filters.untagged ? 1 : 0);
+
   useEffect(() => {
-    if (isTagFilterOpen && tags.length > 0) {
+    if (isTagFilterOpen) {
       setTagFilterHighlight(0);
       // Move focus to the list for keyboard navigation
       setTimeout(() => tagFilterListRef.current?.focus(), 0);
-    } else if (!isTagFilterOpen) {
+    } else {
       setTagFilterHighlight(-1);
     }
-  }, [isTagFilterOpen, tags.length, setTagFilterHighlight, tagFilterListRef]);
+  }, [isTagFilterOpen, setTagFilterHighlight, tagFilterListRef]);
 
   return (
     <div className="mb-4 border-b border-slate-200 pb-4">
@@ -170,6 +174,20 @@ export function OrdersFilters({
             allOptionLabel={t("orders.all") || "All"}
           />
 
+          {/* Created by */}
+          <SearchableSelect
+            value={filters.createdById}
+            onChange={(value) => onFilterChange('createdById', value)}
+            options={users.map((user) =>
+              isUserSuspended(user)
+                ? { ...user, name: `${user.name} (${t("users.accountSuspended")})` }
+                : user,
+            )}
+            placeholder={t("orders.selectCreatedBy") || "Type to search users..."}
+            label={t("orders.createdBy") || "Created by"}
+            allOptionLabel={t("orders.all") || "All"}
+          />
+
           {/* Customer */}
           <SearchableSelect
             value={filters.customerId}
@@ -232,13 +250,13 @@ export function OrdersFilters({
             >
               <span
                 className="truncate flex-1 min-w-0 text-left"
-                title={selectedTagNames.length ? selectedTagNames.join(", ") : undefined}
+                title={tagSelectionCount > 0 ? tagFilterLabel : undefined}
               >
                 {tagFilterLabel}
               </span>
-              {filters.tagIds.length > 0 && (
+              {tagSelectionCount > 0 && (
                 <span className="ml-2 px-1.5 py-0.5 rounded bg-slate-100 text-[10px] text-slate-700 font-medium shrink-0">
-                  {filters.tagIds.length}
+                  {tagSelectionCount}
                 </span>
               )}
               <svg className="w-4 h-4 text-slate-500" viewBox="0 0 20 20" fill="none" stroke="currentColor">
@@ -252,17 +270,32 @@ export function OrdersFilters({
                 onKeyDown={onTagFilterKeyDown}
                 className="absolute z-30 mt-1 w-full bg-white border border-slate-200 rounded-lg shadow-lg max-h-60 overflow-y-auto p-2 focus:outline-none"
               >
+                <label
+                  onMouseEnter={() => setTagFilterHighlight(0)}
+                  className={`flex items-center gap-2 px-2 py-1 rounded cursor-pointer ${
+                    tagFilterHighlight === 0 ? "bg-blue-50" : "hover:bg-slate-50"
+                  }`}
+                >
+                  <input
+                    type="checkbox"
+                    className="h-4 w-4"
+                    checked={filters.untagged}
+                    onChange={(e) => onFilterChange("untagged", e.target.checked)}
+                  />
+                  <span className="text-sm text-slate-700">{t("orders.untagged") || "No tags"}</span>
+                </label>
                 {tags.length === 0 && (
                   <div className="text-sm text-slate-500 px-2 py-1">
                     {t("orders.noTagsAvailable") || "No tags available"}
                   </div>
                 )}
                 {tags.map((tag: Tag, idx: number) => {
-                  const isHighlighted = tagFilterHighlight === idx;
+                  const highlightIndex = idx + 1;
+                  const isHighlighted = tagFilterHighlight === highlightIndex;
                   return (
                     <label
                       key={tag.id}
-                      onMouseEnter={() => setTagFilterHighlight(idx)}
+                      onMouseEnter={() => setTagFilterHighlight(highlightIndex)}
                       className={`flex items-center gap-2 px-2 py-1 rounded cursor-pointer ${
                         isHighlighted ? "bg-blue-50" : "hover:bg-slate-50"
                       }`}
@@ -285,11 +318,13 @@ export function OrdersFilters({
                     </label>
                   );
                 })}
-                {tags.length > 0 && (
-                  <div className="flex justify-between items-center pt-2 mt-2 border-t border-slate-200">
+                <div className="flex justify-between items-center pt-2 mt-2 border-t border-slate-200">
                     <button
                       className="text-xs text-slate-600 hover:text-slate-900"
-                      onClick={() => onFilterChange('tagIds', [])}
+                      onClick={() => {
+                        onFilterChange('tagIds', []);
+                        onFilterChange('untagged', false);
+                      }}
                     >
                       {t("common.clear") || "Clear"}
                     </button>
@@ -300,7 +335,6 @@ export function OrdersFilters({
                       {t("common.done") || "Done"}
                     </button>
                   </div>
-                )}
               </div>
             )}
           </div>
@@ -343,7 +377,7 @@ export function OrdersFilters({
             </div>
           )}
 
-          {/* Total Profit — always shown when filters are expanded */}
+          {canViewProfit && (
           <div className="flex flex-col justify-end">
             <label className="block text-xs font-semibold text-slate-700 mb-1">
               {t("orders.totalProfit")}
@@ -371,6 +405,7 @@ export function OrdersFilters({
               )}
             </div>
           </div>
+          )}
         </div>
       )}
     </div>
@@ -387,6 +422,8 @@ interface CurrencyPairFilterProps {
 function CurrencyPairFilter({ currencyPairs, selectedPairs, onFilterChange, t }: CurrencyPairFilterProps) {
   const [isOpen, setIsOpen] = useState(false);
   const containerRef = useRef<HTMLDivElement>(null);
+  const pairOptions = useMemo(() => uniqueCanonicalCurrencyPairs(currencyPairs), [currencyPairs]);
+  const selectedCanonical = useMemo(() => uniqueCanonicalCurrencyPairs(selectedPairs), [selectedPairs]);
 
   useEffect(() => {
     if (!isOpen) return;
@@ -400,15 +437,16 @@ function CurrencyPairFilter({ currencyPairs, selectedPairs, onFilterChange, t }:
   }, [isOpen]);
 
   const label = useMemo(() => {
-    if (selectedPairs.length === 0) return t("orders.all") || "All";
-    if (selectedPairs.length === 1) return selectedPairs[0];
-    return selectedPairs.join(", ");
-  }, [selectedPairs, t]);
+    if (selectedCanonical.length === 0) return t("orders.all") || "All";
+    if (selectedCanonical.length === 1) return selectedCanonical[0];
+    return selectedCanonical.join(", ");
+  }, [selectedCanonical, t]);
 
   const toggle = (pair: string) => {
-    const next = selectedPairs.includes(pair)
-      ? selectedPairs.filter((p) => p !== pair)
-      : [...selectedPairs, pair];
+    const canonical = canonicalCurrencyPair(pair);
+    const next = selectedCanonical.includes(canonical)
+      ? selectedCanonical.filter((p) => p !== canonical)
+      : [...selectedCanonical, canonical];
     onFilterChange("currencyPairs", next);
   };
 
@@ -424,13 +462,13 @@ function CurrencyPairFilter({ currencyPairs, selectedPairs, onFilterChange, t }:
       >
         <span
           className="truncate flex-1 min-w-0 text-left"
-          title={selectedPairs.length > 0 ? selectedPairs.join(", ") : undefined}
+          title={selectedCanonical.length > 0 ? selectedCanonical.join(", ") : undefined}
         >
           {label}
         </span>
-        {selectedPairs.length > 0 && (
+        {selectedCanonical.length > 0 && (
           <span className="ml-2 px-1.5 py-0.5 rounded bg-slate-100 text-[10px] text-slate-700 font-medium shrink-0">
-            {selectedPairs.length}
+            {selectedCanonical.length}
           </span>
         )}
         <svg className="w-4 h-4 text-slate-500 shrink-0" viewBox="0 0 20 20" fill="none" stroke="currentColor">
@@ -439,12 +477,12 @@ function CurrencyPairFilter({ currencyPairs, selectedPairs, onFilterChange, t }:
       </button>
       {isOpen && (
         <div className="absolute z-30 mt-1 w-full bg-white border border-slate-200 rounded-lg shadow-lg max-h-60 overflow-y-auto p-2">
-          {currencyPairs.length === 0 && (
+          {pairOptions.length === 0 && (
             <div className="text-sm text-slate-500 px-2 py-1">
               {t("orders.noCurrencyPairs") || "No currency pairs available"}
             </div>
           )}
-          {currencyPairs.map((pair) => (
+          {pairOptions.map((pair) => (
             <label
               key={pair}
               className="flex items-center gap-2 px-2 py-1.5 rounded cursor-pointer hover:bg-slate-50"
@@ -452,13 +490,13 @@ function CurrencyPairFilter({ currencyPairs, selectedPairs, onFilterChange, t }:
               <input
                 type="checkbox"
                 className="h-4 w-4"
-                checked={selectedPairs.includes(pair)}
+                checked={selectedCanonical.includes(pair)}
                 onChange={() => toggle(pair)}
               />
               <span className="text-sm text-slate-700">{pair}</span>
             </label>
           ))}
-          {currencyPairs.length > 0 && (
+          {pairOptions.length > 0 && (
             <div className="flex justify-between items-center pt-2 mt-2 border-t border-slate-200">
               <button
                 className="text-xs text-slate-600 hover:text-slate-900"

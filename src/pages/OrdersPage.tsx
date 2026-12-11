@@ -367,11 +367,15 @@ export default function OrdersPage() {
     [filters.tagIds, tags],
   );
   const tagFilterLabel = useMemo(() => {
-    if (selectedTagNames.length === 0) {
+    const names = [
+      ...(filters.untagged ? [t("orders.untagged")] : []),
+      ...selectedTagNames,
+    ];
+    if (names.length === 0) {
       return t("orders.selectTag");
     }
-    return selectedTagNames.join(", ");
-  }, [selectedTagNames, t]);
+    return names.join(", ");
+  }, [filters.untagged, selectedTagNames, t]);
 
   const handleTagFilterKeyDown = (e: React.KeyboardEvent) => {
     if (!isTagFilterOpen) {
@@ -388,30 +392,30 @@ export default function OrdersPage() {
       return;
     }
 
-    if (tags.length === 0) return;
+    // Index 0 is the "no tags" option; real tags follow it.
+    const optionCount = tags.length + 1;
 
     if (e.key === "ArrowDown") {
       e.preventDefault();
-      setTagFilterHighlight((prev) => {
-        const next = prev < tags.length - 1 ? prev + 1 : 0;
-        return next;
-      });
+      setTagFilterHighlight((prev) => (prev < optionCount - 1 ? prev + 1 : 0));
       return;
     }
 
     if (e.key === "ArrowUp") {
       e.preventDefault();
-      setTagFilterHighlight((prev) => {
-        if (prev <= 0) return tags.length - 1;
-        return prev - 1;
-      });
+      setTagFilterHighlight((prev) => (prev <= 0 ? optionCount - 1 : prev - 1));
       return;
     }
 
     if (e.key === " " || e.key === "Enter") {
       e.preventDefault();
-      if (tagFilterHighlight >= 0 && tagFilterHighlight < tags.length) {
-        const tag = tags[tagFilterHighlight];
+      if (tagFilterHighlight === 0) {
+        updateFilter("untagged", !filters.untagged);
+        return;
+      }
+      const tagIndex = tagFilterHighlight - 1;
+      if (tagIndex >= 0 && tagIndex < tags.length) {
+        const tag = tags[tagIndex];
         const exists = filters.tagIds.includes(tag.id);
         const next = exists ? filters.tagIds.filter((id) => id !== tag.id) : [...filters.tagIds, tag.id];
         updateFilter('tagIds', next);
@@ -1455,8 +1459,8 @@ export default function OrdersPage() {
               customers={customers}
               currencyPairs={currencyPairs}
               tags={tags}
-              selectedTagNames={selectedTagNames}
               tagFilterLabel={tagFilterLabel}
+              canViewProfit={hasActionPermission(authUser, "viewDashboardStats")}
               totalCalculatedProfit={totalCalculatedProfit}
               totalCalculatedProfitCurrency={totalCalculatedProfitCurrency}
               isOrdersLoading={isLoading}

@@ -694,6 +694,7 @@ export const listOrders = (req, res) => {
     dateFrom,
     dateTo,
     handlerId,
+    createdById,
     customerId,
     fromCurrency,
     toCurrency,
@@ -703,6 +704,7 @@ export const listOrders = (req, res) => {
     orderType,
     tagId,
     tagIds,
+    untagged,
     page = '1',
     limit = '20',
   } = req.query;
@@ -751,6 +753,10 @@ export const listOrders = (req, res) => {
   if (handlerId) {
     conditions.push('o.handlerId = @handlerId');
     params.handlerId = parseInt(handlerId, 10);
+  }
+  if (createdById) {
+    conditions.push('o.createdBy = @createdById');
+    params.createdById = parseInt(createdById, 10);
   }
   if (customerId) {
     conditions.push('o.customerId = @customerId');
@@ -801,15 +807,27 @@ export const listOrders = (req, res) => {
     const single = parseInt(tagId, 10);
     if (!isNaN(single)) parsedTagIds.push(single);
   }
+  const tagMatchClauses = [];
+  if (untagged === '1' || untagged === 'true') {
+    tagMatchClauses.push(`NOT EXISTS (
+      SELECT 1 FROM order_tag_assignments ota
+      WHERE ota.orderId = o.id
+    )`);
+  }
   if (parsedTagIds.length > 0) {
     const placeholders = parsedTagIds.map((_, i) => `@tagId${i}`).join(',');
-    conditions.push(`EXISTS (
+    tagMatchClauses.push(`EXISTS (
       SELECT 1 FROM order_tag_assignments ota 
       WHERE ota.orderId = o.id AND ota.tagId IN (${placeholders})
     )`);
     parsedTagIds.forEach((id, i) => {
       params[`tagId${i}`] = id;
     });
+  }
+  if (tagMatchClauses.length === 1) {
+    conditions.push(tagMatchClauses[0]);
+  } else if (tagMatchClauses.length > 1) {
+    conditions.push(`(${tagMatchClauses.join(' OR ')})`);
   }
 
   const whereClause = conditions.length > 0 ? `WHERE ${conditions.join(' AND ')}` : '';
@@ -878,9 +896,12 @@ export const listOrders = (req, res) => {
     return convertCurrency(amount, rate, currency, profitTargetCurrency, allCurrenciesForProfit);
   };
 
-  // Total profit for filtered orders with status = completed only (list may show cancelled/saved for records)
+  // Total profit for filtered orders with status = completed only (list may show cancelled/saved for records).
+  // Same permission as the dashboard stats and the floating profit panel.
+  const orderListPermissions = getUserPermissions(userId);
+  const canViewDashboardStats = orderListPermissions?.actions?.viewDashboardStats === true;
   let totalCalculatedProfit = null;
-  if (profitTargetCurrency) {
+  if (canViewDashboardStats && profitTargetCurrency) {
     const profitWhereClause = whereClause
       ? `${whereClause} AND o.status = 'completed'`
       : `WHERE o.status = 'completed'`;
@@ -994,8 +1015,8 @@ export const listOrders = (req, res) => {
     page: pageNum,
     limit: limitNum,
     totalPages,
-    totalCalculatedProfit,
-    totalCalculatedProfitCurrency: profitTargetCurrency,
+    totalCalculatedProfit: canViewDashboardStats ? totalCalculatedProfit : null,
+    totalCalculatedProfitCurrency: canViewDashboardStats ? profitTargetCurrency : null,
   });
 };
 
@@ -1005,6 +1026,7 @@ export const exportOrders = (req, res) => {
     dateFrom,
     dateTo,
     handlerId,
+    createdById,
     customerId,
     fromCurrency,
     toCurrency,
@@ -1014,6 +1036,7 @@ export const exportOrders = (req, res) => {
     orderType,
     tagId,
     tagIds,
+    untagged,
   } = req.query;
 
   // Build WHERE clause conditions (same logic as listOrders)
@@ -1060,6 +1083,10 @@ export const exportOrders = (req, res) => {
   if (handlerId) {
     conditions.push('o.handlerId = @handlerId');
     params.handlerId = parseInt(handlerId, 10);
+  }
+  if (createdById) {
+    conditions.push('o.createdBy = @createdById');
+    params.createdById = parseInt(createdById, 10);
   }
   if (customerId) {
     conditions.push('o.customerId = @customerId');
@@ -1110,15 +1137,27 @@ export const exportOrders = (req, res) => {
     const single = parseInt(tagId, 10);
     if (!isNaN(single)) parsedTagIds.push(single);
   }
+  const tagMatchClauses = [];
+  if (untagged === '1' || untagged === 'true') {
+    tagMatchClauses.push(`NOT EXISTS (
+      SELECT 1 FROM order_tag_assignments ota
+      WHERE ota.orderId = o.id
+    )`);
+  }
   if (parsedTagIds.length > 0) {
     const placeholders = parsedTagIds.map((_, i) => `@tagId${i}`).join(',');
-    conditions.push(`EXISTS (
+    tagMatchClauses.push(`EXISTS (
       SELECT 1 FROM order_tag_assignments ota 
       WHERE ota.orderId = o.id AND ota.tagId IN (${placeholders})
     )`);
     parsedTagIds.forEach((id, i) => {
       params[`tagId${i}`] = id;
     });
+  }
+  if (tagMatchClauses.length === 1) {
+    conditions.push(tagMatchClauses[0]);
+  } else if (tagMatchClauses.length > 1) {
+    conditions.push(`(${tagMatchClauses.join(' OR ')})`);
   }
 
   const whereClause = conditions.length > 0 ? `WHERE ${conditions.join(' AND ')}` : '';

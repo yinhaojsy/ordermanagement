@@ -1,24 +1,9 @@
 import { useState, useEffect, useCallback, useRef, useLayoutEffect, type FormEvent } from "react";
 import {
-  useAddOrderMutation,
-  useUpdateOrderMutation,
-  useUpdateOrderStatusMutation,
-  useCommitOrderAuditMutation,
+  useCommitOrderMutation,
   useGetOrderDetailsQuery,
   useGetCustomerFundingBalancesQuery,
   useGetCustomerLedgerBalanceQuery,
-  useAddReceiptMutation,
-  useAddPaymentMutation,
-  useDeleteReceiptMutation,
-  useDeletePaymentMutation,
-  useConfirmReceiptMutation,
-  useConfirmPaymentMutation,
-  useAddProfitToOrderMutation,
-  useConfirmProfitMutation,
-  useDeleteProfitMutation,
-  useAddServiceChargeToOrderMutation,
-  useConfirmServiceChargeMutation,
-  useDeleteServiceChargeMutation,
 } from "../../services/api";
 import type { Account, AuthResponse, Currency, ReceiptFundedFrom, Tag } from "../../types";
 import { ORDER_RECEIPT_PAYMENT_TOLERANCE } from "../../utils/orders/orderAmountTolerance";
@@ -32,6 +17,7 @@ export type UnifiedLineKind = "receipt" | "payment" | "profit" | "service_charge
 export type OrderModalMode = "exchange" | "ledger_swap";
 
 export type ResolvedServiceChargeLine = {
+  id?: number;
   amount: number;
   currencyCode: string;
   accountId?: number;
@@ -48,6 +34,7 @@ export type UnifiedLine = {
   serverImagePath?: string;
   serverReceiptId?: number;
   serverPaymentId?: number;
+  serverServiceChargeId?: number;
   serviceChargeMode?: "fixed" | "percentage";
   serviceChargePercent?: string;
   /** Currency selected for this service charge (free choice, not restricted to the pair) */
@@ -150,22 +137,7 @@ export function useUnifiedOrderModal(
     (c) => c.allocatable >= 0.005 || c.allocatableAdvance >= 0.005,
   );
 
-  const [addOrder] = useAddOrderMutation();
-  const [updateOrder] = useUpdateOrderMutation();
-  const [updateOrderStatus] = useUpdateOrderStatusMutation();
-  const [commitOrderAudit] = useCommitOrderAuditMutation();
-  const [addReceipt] = useAddReceiptMutation();
-  const [addPayment] = useAddPaymentMutation();
-  const [deleteReceipt] = useDeleteReceiptMutation();
-  const [deletePayment] = useDeletePaymentMutation();
-  const [confirmReceipt] = useConfirmReceiptMutation();
-  const [confirmPayment] = useConfirmPaymentMutation();
-  const [addProfitToOrder] = useAddProfitToOrderMutation();
-  const [confirmProfit] = useConfirmProfitMutation();
-  const [deleteProfit] = useDeleteProfitMutation();
-  const [addServiceChargeToOrder] = useAddServiceChargeToOrderMutation();
-  const [confirmServiceCharge] = useConfirmServiceChargeMutation();
-  const [deleteServiceCharge] = useDeleteServiceChargeMutation();
+  const [commitOrder] = useCommitOrderMutation();
 
   const getBaseCurrency = useCallback(
     (from: string, to: string): boolean | null => {
@@ -378,6 +350,7 @@ export function useUnifiedOrderModal(
         serviceChargePercent: "",
         serviceChargeCurrency: sc.currencyCode || "",
         fundedFrom: sc.fundedFrom === "customer_balance" ? "customer_balance" : "cash",
+        serverServiceChargeId: sc.id,
       });
     }
     if (nextLines.length === 0) {
@@ -462,9 +435,6 @@ export function useUnifiedOrderModal(
       remarks: showRemarks && remarks.trim() ? remarks.trim() : null,
       orderDate: orderDate ? new Date(orderDate).toISOString() : new Date().toISOString(),
       tagIds: selectedTagIds,
-      // Signal updateOrder to delete any existing draft profits/SCs so we can recreate them
-      profitAmount: null,
-      serviceChargeAmount: null,
     };
 
     // Resolve service charge amounts (percentage → fixed)
@@ -489,6 +459,7 @@ export function useUnifiedOrderModal(
       if (!resolvedAmount || resolvedAmount === 0) continue;
 
       resolvedScLines.push({
+        id: scLine.serverServiceChargeId,
         amount: resolvedAmount,
         currencyCode,
         accountId: fundedFrom === "cash" ? Number(scLine.accountId) : undefined,
@@ -496,9 +467,7 @@ export function useUnifiedOrderModal(
       });
     }
 
-    const resolvedProfitLines: { amount: number; currencyCode: string; accountId: number }[] = [];
-
-    return { payload, receiptLines, paymentLines, resolvedProfitLines, resolvedScLines };
+    return { payload, receiptLines, paymentLines, resolvedScLines };
   }, [
     lines,
     fromCurrency,
@@ -516,125 +485,76 @@ export function useUnifiedOrderModal(
     isLedgerSwap,
   ]);
 
-  const postPaymentLine = async (orderId: number, line: UnifiedLine, confirmEach: boolean) => {
-    const amt = Number(line.amount) || 0;
-    if (amt <= 0) return;
-    const fundedFrom = line.fundedFrom ?? "cash";
-    if (fundedFrom === "cash" && !line.accountId) return;
-    const res = await addPayment({
-      id: orderId,
-      amount: amt,
-      accountId: fundedFrom === "cash" ? Number(line.accountId) : undefined,
-      fundedFrom,
-      file: line.file || undefined,
-      imagePath: line.file ? undefined : line.serverImagePath || "",
-    } as Parameters<typeof addPayment>[0]).unwrap();
-    if (confirmEach) {
-      await confirmPayment((res as { id: number }).id).unwrap();
+  const toCommitRequest = (status: "saved" | "completed") => {
+    const { payload, receiptLines, paymentLines, resolvedScLines } = buildPayload();
+    const receipts = receiptLines.flatMap((line) => {
+      const amount = Number(line.amount) || 0;
+      if (amount <= 0) return [];
+      return [
+        {
+          id: line.serverReceiptId,
+          amount,
+          accountId: line.accountId ? Number(line.accountId) : undefined,
+          fundedFrom: line.fundedFrom ?? "cash",
+          fileKey: line.file ? line.localId : undefined,
+        },
+      ];
+    });
+    const payments = paymentLines.flatMap((line) => {
+      const amount = Number(line.amount) || 0;
+      if (amount <= 0) return [];
+      return [
+        {
+          id: line.serverPaymentId,
+          amount,
+          accountId: line.accountId ? Number(line.accountId) : undefined,
+          fundedFrom: line.fundedFrom ?? "cash",
+          fileKey: line.file ? line.localId : undefined,
+        },
+      ];
+    });
+    const body = {
+      id: editingOrderId ?? undefined,
+      customerId: selectedCustomerId ?? undefined,
+      customerName: customerName.trim(),
+      fromCurrency: payload.fromCurrency,
+      toCurrency: payload.toCurrency,
+      amountBuy: payload.amountBuy,
+      amountSell: payload.amountSell,
+      rate: payload.rate,
+      handlerId: payload.handlerId,
+      orderMode: payload.orderMode,
+      remarks: payload.remarks,
+      orderDate: payload.orderDate,
+      tagIds: payload.tagIds,
+      status,
+      receipts,
+      payments,
+      serviceCharges: resolvedScLines.map((sc) => ({
+        id: sc.id,
+        amount: sc.amount,
+        currencyCode: sc.currencyCode,
+        accountId: sc.accountId,
+        fundedFrom: sc.fundedFrom,
+      })),
+    };
+    const files = [...receiptLines, ...paymentLines].filter((line) => line.file);
+    if (files.length === 0) return body;
+    const form = new FormData();
+    form.append("payload", JSON.stringify(body));
+    for (const line of files) {
+      if (line.file) form.append(`file:${line.localId}`, line.file);
     }
-  };
-
-  const postReceiptLine = async (orderId: number, line: UnifiedLine, confirmEach: boolean) => {
-    const amt = Number(line.amount) || 0;
-    if (amt <= 0) return;
-    const fundedFrom = line.fundedFrom ?? "cash";
-    if (fundedFrom === "cash" && !line.accountId) return;
-    const res = await addReceipt({
-      id: orderId,
-      amount: amt,
-      accountId: fundedFrom === "cash" ? Number(line.accountId) : undefined,
-      fundedFrom,
-      file: line.file || undefined,
-      imagePath: line.file ? undefined : line.serverImagePath || "",
-    } as Parameters<typeof addReceipt>[0]).unwrap();
-    if (confirmEach) {
-      await confirmReceipt((res as { id: number }).id).unwrap();
-    }
-  };
-
-  const replaceReceiptsPayments = async (orderId: number, confirmEach: boolean) => {
-    if (orderDetails) {
-      for (const r of orderDetails.receipts || []) {
-        try {
-          await deleteReceipt(r.id).unwrap();
-        } catch {
-          /* ignore */
-        }
-      }
-      for (const p of orderDetails.payments || []) {
-        try {
-          await deletePayment(p.id).unwrap();
-        } catch {
-          /* ignore */
-        }
-      }
-    }
-    const { receiptLines, paymentLines } = buildPayload();
-    for (const line of receiptLines) {
-      await postReceiptLine(orderId, line, confirmEach);
-    }
-    for (const line of paymentLines) {
-      await postPaymentLine(orderId, line, confirmEach);
-    }
-  };
-
-  /** Delete all existing profit and service charge entries for this order (both draft and confirmed), then create new ones. */
-  const replaceProfitsAndSCs = async (
-    orderId: number,
-    resolvedProfitLines: { amount: number; currencyCode: string; accountId: number }[],
-    resolvedScLines: ResolvedServiceChargeLine[],
-    confirm: boolean,
-  ) => {
-    if (orderDetails) {
-      for (const p of orderDetails.profits || []) {
-        try {
-          await deleteProfit(p.id).unwrap();
-        } catch {
-          /* ignore */
-        }
-      }
-      for (const sc of orderDetails.serviceCharges || []) {
-        try {
-          await deleteServiceCharge(sc.id).unwrap();
-        } catch {
-          /* ignore */
-        }
-      }
-    }
-    await createAndConfirmProfitsAndSCs(orderId, resolvedProfitLines, resolvedScLines, confirm);
-  };
-
-  const createAndConfirmProfitsAndSCs = async (
-    orderId: number,
-    resolvedProfitLines: { amount: number; currencyCode: string; accountId: number }[],
-    resolvedScLines: ResolvedServiceChargeLine[],
-    confirm: boolean,
-  ) => {
-    for (const p of resolvedProfitLines) {
-      try {
-        const created = await addProfitToOrder({ orderId, ...p }).unwrap() as { id: number };
-        if (confirm) {
-          await confirmProfit(created.id).unwrap();
-        }
-      } catch {
-        /* ignore individual failures so order save still completes */
-      }
-    }
-    for (const sc of resolvedScLines) {
-      try {
-        const created = await addServiceChargeToOrder({ orderId, ...sc }).unwrap() as { id: number };
-        if (confirm) {
-          await confirmServiceCharge(created.id).unwrap();
-        }
-      } catch {
-        /* ignore */
-      }
-    }
+    return form;
   };
 
   const handleSave = async (e: FormEvent) => {
     e.preventDefault();
     if (isSaving || isSubmittingRef.current) return;
+    if (editingOrderId && !orderDetails?.order) {
+      alert("Order details are still loading.");
+      return;
+    }
     if (editingOrderId && orderDetails?.order?.status === "completed") {
       alert("This order is already completed. Use Complete order to save changes.");
       return;
@@ -646,35 +566,7 @@ export function useUnifiedOrderModal(
     isSubmittingRef.current = true;
     setIsSaving(true);
     try {
-      const { payload, receiptLines, paymentLines, resolvedProfitLines, resolvedScLines } = buildPayload();
-      if (editingOrderId && orderDetails?.order) {
-        await updateOrder({
-          id: editingOrderId,
-          data: {
-            ...payload,
-            customerId: orderDetails.order.customerId,
-          } as any,
-        }).unwrap();
-        // Delete all existing profits/SCs (including confirmed ones) then recreate as drafts
-        await replaceProfitsAndSCs(editingOrderId, resolvedProfitLines, resolvedScLines, false);
-        await replaceReceiptsPayments(editingOrderId, false);
-      } else {
-        const created = await addOrder({
-          ...payload,
-          customerName: customerName.trim(),
-          status: "saved",
-        } as any).unwrap();
-        const orderId = created.id as number;
-        await updateOrder({ id: orderId, data: payload as any }).unwrap();
-        // Create all profit and SC draft entries (leave as drafts for saved orders)
-        await createAndConfirmProfitsAndSCs(orderId, resolvedProfitLines, resolvedScLines, false);
-        for (const line of receiptLines) {
-          await postReceiptLine(orderId, line, false);
-        }
-        for (const line of paymentLines) {
-          await postPaymentLine(orderId, line, false);
-        }
-      }
+      await commitOrder(toCommitRequest("saved")).unwrap();
       closeModal();
     } catch (err: any) {
       console.error(err);
@@ -688,6 +580,10 @@ export function useUnifiedOrderModal(
   const handleComplete = async (e: FormEvent) => {
     e.preventDefault();
     if (isSaving || isSubmittingRef.current) return;
+    if (editingOrderId && !orderDetails?.order) {
+      alert("Order details are still loading.");
+      return;
+    }
     if (!customerName.trim() || !fromCurrency || !toCurrency) {
       alert("Customer name and currency pair are required.");
       return;
@@ -818,58 +714,15 @@ export function useUnifiedOrderModal(
       return;
     }
 
-    let auditOrderId: number | null = null;
     isSubmittingRef.current = true;
     setIsSaving(true);
     try {
-      const { payload, resolvedProfitLines, resolvedScLines } = buildPayload();
-      let orderId: number;
-      if (editingOrderId && orderDetails?.order) {
-        orderId = editingOrderId;
-        const alreadyCompleted = orderDetails.order.status === "completed";
-        if (alreadyCompleted) auditOrderId = orderId;
-        await updateOrder({
-          id: orderId,
-          data: {
-            ...payload,
-            customerId: orderDetails.order.customerId,
-            ...(alreadyCompleted ? { deferAudit: true } : {}),
-          } as any,
-        }).unwrap();
-        // Delete all existing profits/SCs (including confirmed ones) then recreate and confirm
-        await replaceProfitsAndSCs(orderId, resolvedProfitLines, resolvedScLines, true);
-        await replaceReceiptsPayments(orderId, true);
-      } else {
-        const created = await addOrder({
-          ...payload,
-          customerName: customerName.trim(),
-          status: "saved",
-        } as any).unwrap();
-        orderId = created.id as number;
-        await updateOrder({ id: orderId, data: payload as any }).unwrap();
-        // Create and immediately confirm all profits and SCs
-        await createAndConfirmProfitsAndSCs(orderId, resolvedProfitLines, resolvedScLines, true);
-        const { receiptLines: rl, paymentLines: pl } = buildPayload();
-        for (const line of rl) {
-          await postReceiptLine(orderId, line, true);
-        }
-        for (const line of pl) {
-          await postPaymentLine(orderId, line, true);
-        }
-      }
-      await updateOrderStatus({ id: orderId, status: "completed" }).unwrap();
+      await commitOrder(toCommitRequest("completed")).unwrap();
       closeModal();
     } catch (err: any) {
       console.error(err);
       alert(err?.data?.message || err?.message || "Failed to complete order");
     } finally {
-      if (auditOrderId != null) {
-        try {
-          await commitOrderAudit(auditOrderId).unwrap();
-        } catch {
-          /* The status update already stored the change, or nothing was pending. */
-        }
-      }
       isSubmittingRef.current = false;
       setIsSaving(false);
     }

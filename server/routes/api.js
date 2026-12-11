@@ -82,6 +82,7 @@ import {
   subscribeToRoleUpdates,
   forceLogoutUsersByRole,
 } from "../controllers/rolesController.js";
+import { commitOrder } from "../services/orderCommit.js";
 import {
   listOrders,
   exportOrders,
@@ -458,6 +459,7 @@ protectedRouter.get("/orders/export", section("orders"), action("exportOrder"), 
 protectedRouter.get("/orders/pins", section("orders"), getPinnedOrderIds);
 protectedRouter.put("/orders/pins/reorder", section("orders"), reorderPinnedOrders);
 protectedRouter.post("/orders", section("orders"), action("createOrder"), createOrder);
+protectedRouter.post("/orders/commit", section("orders"), upload.any(), commitOrder);
 protectedRouter.get("/orders/:id/changes", section("orders"), action("viewOrderAuditTrail"), getOrderChanges);
 protectedRouter.post("/orders/:id/audit/commit", section("orders"), commitOrderAudit);
 protectedRouter.get("/orders/:id/details", section("orders"), getOrderDetails);

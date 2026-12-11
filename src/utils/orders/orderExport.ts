@@ -89,11 +89,13 @@ export async function exportOrdersToExcel(
   if (queryParams.dateFrom) queryString.append("dateFrom", queryParams.dateFrom);
   if (queryParams.dateTo) queryString.append("dateTo", queryParams.dateTo);
   if (queryParams.handlerId !== undefined) queryString.append("handlerId", queryParams.handlerId.toString());
+  if (queryParams.createdById !== undefined) queryString.append("createdById", queryParams.createdById.toString());
   if (queryParams.customerId !== undefined) queryString.append("customerId", queryParams.customerId.toString());
   if (queryParams.currencyPairs) queryString.append("currencyPairs", queryParams.currencyPairs);
   if (queryParams.accountSearch) queryString.append("accountSearch", queryParams.accountSearch);
   if (queryParams.status) queryString.append("status", queryParams.status);
   if (queryParams.tagIds) queryString.append("tagIds", queryParams.tagIds);
+  if (queryParams.untagged) queryString.append("untagged", "1");
 
   const response = await fetch(`/api/orders/export?${queryString.toString()}`);
   if (!response.ok) {

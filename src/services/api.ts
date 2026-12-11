@@ -909,12 +909,14 @@ export const api = createApi({
         dateFrom?: string;
         dateTo?: string;
         handlerId?: number;
+        createdById?: number;
         customerId?: number;
         currencyPairs?: string;
         accountSearch?: string;
         status?: OrderStatus;
         orderType?: "online" | "otc";
         tagIds?: string;
+        untagged?: boolean;
         page?: number;
         limit?: number;
       }
@@ -924,12 +926,14 @@ export const api = createApi({
         if (params.dateFrom) queryParams.append("dateFrom", params.dateFrom);
         if (params.dateTo) queryParams.append("dateTo", params.dateTo);
         if (params.handlerId !== undefined) queryParams.append("handlerId", params.handlerId.toString());
+        if (params.createdById !== undefined) queryParams.append("createdById", params.createdById.toString());
         if (params.customerId !== undefined) queryParams.append("customerId", params.customerId.toString());
         if (params.currencyPairs) queryParams.append("currencyPairs", params.currencyPairs);
         if (params.accountSearch) queryParams.append("accountSearch", params.accountSearch);
         if (params.status) queryParams.append("status", params.status);
         if (params.orderType) queryParams.append("orderType", params.orderType);
         if (params.tagIds) queryParams.append("tagIds", params.tagIds);
+        if (params.untagged) queryParams.append("untagged", "1");
         if (params.page !== undefined) queryParams.append("page", params.page.toString());
         if (params.limit !== undefined) queryParams.append("limit", params.limit.toString());
         const queryString = queryParams.toString();
@@ -949,12 +953,14 @@ export const api = createApi({
         dateFrom?: string;
         dateTo?: string;
         handlerId?: number;
+        createdById?: number;
         customerId?: number;
         currencyPairs?: string;
         accountSearch?: string;
         status?: OrderStatus;
         orderType?: "online" | "otc";
         tagIds?: string;
+        untagged?: boolean;
       }
     >({
       query: (params = {}) => {
@@ -962,12 +968,14 @@ export const api = createApi({
         if (params.dateFrom) queryParams.append("dateFrom", params.dateFrom);
         if (params.dateTo) queryParams.append("dateTo", params.dateTo);
         if (params.handlerId !== undefined) queryParams.append("handlerId", params.handlerId.toString());
+        if (params.createdById !== undefined) queryParams.append("createdById", params.createdById.toString());
         if (params.customerId !== undefined) queryParams.append("customerId", params.customerId.toString());
         if (params.currencyPairs) queryParams.append("currencyPairs", params.currencyPairs);
         if (params.accountSearch) queryParams.append("accountSearch", params.accountSearch);
         if (params.status) queryParams.append("status", params.status);
         if (params.orderType) queryParams.append("orderType", params.orderType);
         if (params.tagIds) queryParams.append("tagIds", params.tagIds);
+        if (params.untagged) queryParams.append("untagged", "1");
         const queryString = queryParams.toString();
         return `orders/export${queryString ? `?${queryString}` : ""}`;
       },
@@ -1009,6 +1017,35 @@ export const api = createApi({
         { type: "Order", id: "LIST" },
         { type: "Order", id: "PINS" },
       ],
+    }),
+    commitOrder: builder.mutation<
+      {
+        id: number;
+        customerId: number;
+        status: "saved" | "completed";
+        created: boolean;
+        completedNow: boolean;
+        affectedAccountIds: number[];
+      },
+      FormData | Record<string, unknown>
+    >({
+      query: (body) => ({
+        url: "orders/commit",
+        method: "POST",
+        body,
+      }),
+      invalidatesTags: (res) => {
+        const tags: Array<{ type: "Order" | "Account" | "CustomerLedger" | "Customer"; id: number | string }> = [
+          { type: "Order", id: "LIST" },
+        ];
+        if (res?.id) tags.push({ type: "Order", id: res.id });
+        if (res?.affectedAccountIds?.length) {
+          tags.push({ type: "Account", id: "LIST" });
+          res.affectedAccountIds.forEach((accountId) => tags.push({ type: "Account", id: accountId }));
+        }
+        if (res?.customerId) tags.push(...customerLedgerTagsForCustomer(res.customerId));
+        return tags;
+      },
     }),
     addOrder: builder.mutation<Order, OrderInput>({
       query: (body) => ({
@@ -2888,6 +2925,7 @@ export const {
   usePinOrderMutation,
   useUnpinOrderMutation,
   useReorderPinnedOrdersMutation,
+  useCommitOrderMutation,
   useAddOrderMutation,
   useUpdateOrderMutation,
   useGetOrderChangesQuery,
