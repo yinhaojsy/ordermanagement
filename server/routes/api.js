@@ -115,6 +115,9 @@ import {
   deleteServiceCharge,
   confirmServiceCharge,
   addServiceChargeToOrder,
+  getOrderProfitTotal,
+  getOrderStatusCounts,
+  getOrderProfitAmounts,
 } from "../controllers/ordersController.js";
 import { upload, backupUpload, uploadBrandingFavicon } from "../middleware/upload.js";
 import {
@@ -455,6 +458,9 @@ protectedRouter.post("/roles/:id/force-logout", requireAdmin, forceLogoutUsersBy
 protectedRouter.delete("/roles/:id", requireAdmin, deleteRole);
 
 protectedRouter.get("/orders", section("orders"), listOrders);
+protectedRouter.get("/orders/profit-total", section("orders"), getOrderProfitTotal);
+protectedRouter.get("/orders/status-counts", anySection("orders", "dashboard"), getOrderStatusCounts);
+protectedRouter.get("/orders/profit-amounts", anySection("orders", "dashboard"), getOrderProfitAmounts);
 protectedRouter.get("/orders/export", section("orders"), action("exportOrder"), exportOrders);
 protectedRouter.get("/orders/pins", section("orders"), getPinnedOrderIds);
 protectedRouter.put("/orders/pins/reorder", section("orders"), reorderPinnedOrders);

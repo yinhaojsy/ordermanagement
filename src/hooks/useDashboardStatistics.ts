@@ -1,10 +1,10 @@
 import { useMemo } from "react";
 import {
-  useGetOrdersQuery,
+  useGetOrderProfitAmountsQuery,
   useGetExpensesQuery,
   useGetTransfersQuery,
 } from "../services/api";
-import type { Order, Expense, Transfer } from "../types";
+import type { Expense, Transfer } from "../types";
 
 export interface DashboardStatistics {
   profit: {
@@ -43,11 +43,9 @@ export function useDashboardStatistics({
       dateFrom?: string;
       dateTo?: string;
       tagIds?: string;
-      limit?: number;
       status?: "completed";
     } = {
-      limit: 10000, // Get all orders
-      status: "completed", // Only completed orders have profit
+      status: "completed",
     };
     if (dateFrom) params.dateFrom = dateFrom;
     if (dateTo) params.dateTo = dateTo;
@@ -84,11 +82,11 @@ export function useDashboardStatistics({
   }, [dateFrom, dateTo]);
 
   // Fetch data
-  const { data: ordersData, isLoading: isLoadingOrders } = useGetOrdersQuery(orderParams);
+  const { data: profitData, isLoading: isLoadingOrders } = useGetOrderProfitAmountsQuery(orderParams);
   const { data: expenses = [], isLoading: isLoadingExpenses } = useGetExpensesQuery(expenseParams);
   const { data: transfers = [], isLoading: isLoadingTransfers } = useGetTransfersQuery(transferParams);
 
-  const orders = ordersData?.orders ?? [];
+  const profits = profitData?.profits ?? [];
   const isLoading = isLoadingOrders || isLoadingExpenses || isLoadingTransfers;
 
   // Calculate statistics
@@ -98,14 +96,12 @@ export function useDashboardStatistics({
     let orderCount = 0;
 
     // Calculate profit from orders
-    orders.forEach((order: Order) => {
-      if (order.profitAmount && order.profitAmount > 0 && order.profitCurrency) {
-        const currency = order.profitCurrency;
-        const amount = Number(order.profitAmount);
-        profitByCurrency.set(currency, (profitByCurrency.get(currency) || 0) + amount);
-        totalProfit += amount;
-        orderCount++;
-      }
+    profits.forEach((profit) => {
+      const currency = profit.currency;
+      const amount = Number(profit.amount);
+      profitByCurrency.set(currency, (profitByCurrency.get(currency) || 0) + amount);
+      totalProfit += amount;
+      orderCount++;
     });
 
     // Calculate expenses
@@ -169,7 +165,7 @@ export function useDashboardStatistics({
         byCurrency: netProfitByCurrency,
       },
     };
-  }, [orders, expenses, transfers]);
+  }, [profits, expenses, transfers]);
 
   return {
     statistics,

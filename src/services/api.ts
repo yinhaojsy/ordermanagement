@@ -980,6 +980,60 @@ export const api = createApi({
         return `orders/export${queryString ? `?${queryString}` : ""}`;
       },
     }),
+    getOrderProfitTotal: builder.query<
+      { totalCalculatedProfit: number | null; totalCalculatedProfitCurrency: string | null },
+      {
+        dateFrom?: string;
+        dateTo?: string;
+        handlerId?: number;
+        createdById?: number;
+        customerId?: number;
+        currencyPairs?: string;
+        accountSearch?: string;
+        status?: OrderStatus;
+        tagIds?: string;
+        untagged?: boolean;
+      }
+    >({
+      query: (params = {}) => {
+        const queryParams = new URLSearchParams();
+        if (params.dateFrom) queryParams.append("dateFrom", params.dateFrom);
+        if (params.dateTo) queryParams.append("dateTo", params.dateTo);
+        if (params.handlerId !== undefined) queryParams.append("handlerId", params.handlerId.toString());
+        if (params.createdById !== undefined) queryParams.append("createdById", params.createdById.toString());
+        if (params.customerId !== undefined) queryParams.append("customerId", params.customerId.toString());
+        if (params.currencyPairs) queryParams.append("currencyPairs", params.currencyPairs);
+        if (params.accountSearch) queryParams.append("accountSearch", params.accountSearch);
+        if (params.status) queryParams.append("status", params.status);
+        if (params.tagIds) queryParams.append("tagIds", params.tagIds);
+        if (params.untagged) queryParams.append("untagged", "1");
+        const queryString = queryParams.toString();
+        return `orders/profit-total${queryString ? `?${queryString}` : ""}`;
+      },
+      providesTags: [{ type: "Order", id: "LIST" }],
+    }),
+    getOrderStatusCounts: builder.query<
+      { total: number; saved: number; completed: number; cancelled: number },
+      void
+    >({
+      query: () => "orders/status-counts",
+      providesTags: [{ type: "Order", id: "LIST" }],
+    }),
+    getOrderProfitAmounts: builder.query<
+      { profits: { amount: number; currency: string }[] },
+      { dateFrom?: string; dateTo?: string; tagIds?: string; status?: OrderStatus }
+    >({
+      query: (params = {}) => {
+        const queryParams = new URLSearchParams();
+        if (params.dateFrom) queryParams.append("dateFrom", params.dateFrom);
+        if (params.dateTo) queryParams.append("dateTo", params.dateTo);
+        if (params.tagIds) queryParams.append("tagIds", params.tagIds);
+        if (params.status) queryParams.append("status", params.status);
+        const queryString = queryParams.toString();
+        return `orders/profit-amounts${queryString ? `?${queryString}` : ""}`;
+      },
+      providesTags: [{ type: "Order", id: "LIST" }],
+    }),
     getOrderPins: builder.query<{ orderIds: number[] }, void>({
       query: () => "orders/pins",
       providesTags: [{ type: "Order", id: "PINS" }],
@@ -2921,6 +2975,9 @@ export const {
   useDeleteRoleMutation,
   useForceLogoutUsersByRoleMutation,
   useGetOrdersQuery,
+  useGetOrderProfitTotalQuery,
+  useGetOrderStatusCountsQuery,
+  useGetOrderProfitAmountsQuery,
   useGetOrderPinsQuery,
   usePinOrderMutation,
   useUnpinOrderMutation,

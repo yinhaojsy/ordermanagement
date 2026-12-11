@@ -24,7 +24,12 @@ import {
   rejectDormantAccountChange,
   rejectDormantAccounts,
 } from "../utils/accountDormant.js";
-import { convertCurrency } from "../utils/currencyConversion.js";
+import {
+  buildOrderListFilter,
+  hydrateListedOrders,
+  sumFilteredCalculatedProfit,
+  listResolvedProfitAmounts,
+} from "../services/orderListQuery.js";
 import {
   syncCustomerLedgerForCompletedOrder,
   syncCustomerLedgerOnOrderCancelOrDelete,
@@ -393,58 +398,6 @@ function accountNameByIdMap() {
   return new Map(db.prepare("SELECT id, name FROM accounts;").all().map((account) => [account.id, account.name]));
 }
 
-/** Filter orders where any account name matches keyword (receipts, payments, SC, profit, legacy). */
-function appendOrderAccountSearchFilter(conditions, params, searchRaw) {
-  const q = String(searchRaw || "").trim().toLowerCase();
-  if (!q) return;
-  params.accountSearch = `%${q}%`;
-
-  const COF_LABEL = "cof";
-  const matchCof = COF_LABEL.includes(q) || q.includes(COF_LABEL);
-
-  const parts = [
-    `EXISTS (
-      SELECT 1 FROM order_receipts r
-      INNER JOIN accounts a ON a.id = r.accountId
-      WHERE r.orderId = o.id AND lower(a.name) LIKE @accountSearch
-    )`,
-    `EXISTS (
-      SELECT 1 FROM order_payments p
-      INNER JOIN accounts a ON a.id = p.accountId
-      WHERE p.orderId = o.id AND lower(a.name) LIKE @accountSearch
-    )`,
-    `EXISTS (
-      SELECT 1 FROM order_service_charges sc
-      INNER JOIN accounts a ON a.id = sc.accountId
-      WHERE sc.orderId = o.id AND lower(a.name) LIKE @accountSearch
-    )`,
-    `EXISTS (
-      SELECT 1 FROM order_profits op
-      INNER JOIN accounts a ON a.id = op.accountId
-      WHERE op.orderId = o.id AND lower(a.name) LIKE @accountSearch
-    )`,
-    `EXISTS (
-      SELECT 1 FROM accounts ba
-      WHERE ba.id = o.buyAccountId AND lower(ba.name) LIKE @accountSearch
-    )`,
-    `EXISTS (
-      SELECT 1 FROM accounts sa
-      WHERE sa.id = o.sellAccountId AND lower(sa.name) LIKE @accountSearch
-    )`,
-  ];
-
-  if (matchCof) {
-    parts.push(
-      `EXISTS (SELECT 1 FROM order_receipts r2 WHERE r2.orderId = o.id AND r2.fundedFrom = 'customer_balance')`,
-      `EXISTS (SELECT 1 FROM order_payments p2 WHERE p2.orderId = o.id AND p2.fundedFrom = 'customer_balance')`,
-      `EXISTS (SELECT 1 FROM order_service_charges sc2 WHERE sc2.orderId = o.id AND sc2.fundedFrom = 'customer_balance')`,
-      `COALESCE(o.orderMode, 'exchange') = 'ledger_swap'`,
-    );
-  }
-
-  conditions.push(`(${parts.join(" OR ")})`);
-}
-
 function listGlobalPinnedOrderIds() {
   return db
     .prepare("SELECT orderId FROM order_pins ORDER BY sortOrder ASC;")
@@ -534,50 +487,6 @@ const calculateAmountBuy = (amountSell, rate, fromCurrency, toCurrency) => {
     return amountSell * rate;
   }
 };
-
-/** Service charge lines for profit calc (confirmed, else draft) — same rules as the orders table row. */
-function getServiceChargeEntriesForOrder(orderId) {
-  const confirmedScRows = db
-    .prepare(
-      `SELECT SUM(amount) as total, currencyCode
-       FROM order_service_charges
-       WHERE orderId = ? AND status = 'confirmed'
-       GROUP BY currencyCode
-       ORDER BY MIN(createdAt) ASC;`,
-    )
-    .all(orderId);
-  const scRows =
-    confirmedScRows.length > 0
-      ? confirmedScRows
-      : db
-          .prepare(
-            `SELECT SUM(amount) as total, currencyCode
-             FROM order_service_charges
-             WHERE orderId = ? AND status = 'draft'
-             GROUP BY currencyCode
-             ORDER BY MIN(createdAt) ASC;`,
-          )
-          .all(orderId);
-  return scRows.map((r) => ({ amount: Number(r.total), currency: r.currencyCode }));
-}
-
-/** Auto-calculated profit in target currency — same formula as the Profit column in the table. */
-function computeCalculatedProfit(order, serviceChargeEntries, profitTargetCurrency, calcConvertToTarget) {
-  if (!profitTargetCurrency) return null;
-  const received = calcConvertToTarget(Number(order.amountBuy), order.fromCurrency);
-  const paid = calcConvertToTarget(Number(order.amountSell), order.toCurrency);
-  if (received === null || paid === null) return null;
-
-  let scTotal = 0;
-  for (const sc of serviceChargeEntries) {
-    const cv = calcConvertToTarget(sc.amount, sc.currency);
-    if (cv === null) return null;
-    scTotal += cv;
-  }
-
-  const result = received - paid + scTotal;
-  return Number.isFinite(result) ? result : null;
-}
 
 /**
  * Resolve profit / service-charge amounts from order_profits / order_service_charges
@@ -689,148 +598,8 @@ function resolveOrderProfitAndServiceCharges(order, { includeDraftFallback = tru
 }
 
 export const listOrders = (req, res) => {
-  // Extract query parameters
-  const {
-    dateFrom,
-    dateTo,
-    handlerId,
-    createdById,
-    customerId,
-    fromCurrency,
-    toCurrency,
-    currencyPairs,
-    accountSearch,
-    status,
-    orderType,
-    tagId,
-    tagIds,
-    untagged,
-    page = '1',
-    limit = '20',
-  } = req.query;
-
-  // Build WHERE clause conditions
-  const conditions = [];
-  const params = {};
-  const userId = getUserIdFromHeader(req);
-
-  const allowedOrderAccountIds = getAllowedAccountIdsForUser(userId, "order.account");
-  if (Array.isArray(allowedOrderAccountIds)) {
-    if (allowedOrderAccountIds.length === 0) {
-      conditions.push("1 = 0");
-    } else {
-      const placeholders = allowedOrderAccountIds.map((accountId, index) => {
-        const key = `orderAccountAccess${index}`;
-        params[key] = accountId;
-        return `@${key}`;
-      }).join(",");
-      conditions.push(`(
-        EXISTS (
-          SELECT 1 FROM order_receipts r
-          WHERE r.orderId = o.id AND r.accountId IN (${placeholders})
-        )
-        OR EXISTS (
-          SELECT 1 FROM order_payments p
-          WHERE p.orderId = o.id AND p.accountId IN (${placeholders})
-        )
-        OR EXISTS (
-          SELECT 1 FROM order_service_charges sc
-          WHERE sc.orderId = o.id AND sc.accountId IN (${placeholders})
-        )
-        OR o.serviceChargeAccountId IN (${placeholders})
-      )`);
-    }
-  }
-
-  if (dateFrom) {
-    conditions.push('DATE(COALESCE(o.orderDate, o.createdAt)) >= DATE(@dateFrom)');
-    params.dateFrom = dateFrom;
-  }
-  if (dateTo) {
-    conditions.push('DATE(COALESCE(o.orderDate, o.createdAt)) <= DATE(@dateTo)');
-    params.dateTo = dateTo;
-  }
-  if (handlerId) {
-    conditions.push('o.handlerId = @handlerId');
-    params.handlerId = parseInt(handlerId, 10);
-  }
-  if (createdById) {
-    conditions.push('o.createdBy = @createdById');
-    params.createdById = parseInt(createdById, 10);
-  }
-  if (customerId) {
-    conditions.push('o.customerId = @customerId');
-    params.customerId = parseInt(customerId, 10);
-  }
-  // Support multi-select currency pairs (comma-separated "FROM/TO" list)
-  if (currencyPairs) {
-    const pairList = String(currencyPairs).split(',').map((p) => p.trim()).filter(Boolean);
-    if (pairList.length === 1) {
-      const [from, to] = pairList[0].split('/');
-      if (from) { conditions.push('o.fromCurrency = @cpFrom0'); params.cpFrom0 = from; }
-      if (to) { conditions.push('o.toCurrency = @cpTo0'); params.cpTo0 = to; }
-    } else if (pairList.length > 1) {
-      const pairClauses = pairList.map((pair, i) => {
-        const [from, to] = pair.split('/');
-        const fromKey = `cpFrom${i}`;
-        const toKey = `cpTo${i}`;
-        params[fromKey] = from || '';
-        params[toKey] = to || '';
-        return `(o.fromCurrency = @${fromKey} AND o.toCurrency = @${toKey})`;
-      });
-      conditions.push(`(${pairClauses.join(' OR ')})`);
-    }
-  } else if (fromCurrency) {
-    conditions.push('o.fromCurrency = @fromCurrency');
-    params.fromCurrency = fromCurrency;
-    if (toCurrency) {
-      conditions.push('o.toCurrency = @toCurrency');
-      params.toCurrency = toCurrency;
-    }
-  }
-  if (accountSearch) {
-    appendOrderAccountSearchFilter(conditions, params, accountSearch);
-  }
-  if (status) {
-    conditions.push('o.status = @status');
-    params.status = status;
-  }
-  if (orderType) {
-    conditions.push('o.orderType = @orderType');
-    params.orderType = orderType;
-  }
-  const parsedTagIds = [];
-  if (tagIds) {
-    const parts = String(tagIds).split(',').map((v) => parseInt(v, 10)).filter((v) => !isNaN(v));
-    parsedTagIds.push(...parts);
-  } else if (tagId) {
-    const single = parseInt(tagId, 10);
-    if (!isNaN(single)) parsedTagIds.push(single);
-  }
-  const tagMatchClauses = [];
-  if (untagged === '1' || untagged === 'true') {
-    tagMatchClauses.push(`NOT EXISTS (
-      SELECT 1 FROM order_tag_assignments ota
-      WHERE ota.orderId = o.id
-    )`);
-  }
-  if (parsedTagIds.length > 0) {
-    const placeholders = parsedTagIds.map((_, i) => `@tagId${i}`).join(',');
-    tagMatchClauses.push(`EXISTS (
-      SELECT 1 FROM order_tag_assignments ota 
-      WHERE ota.orderId = o.id AND ota.tagId IN (${placeholders})
-    )`);
-    parsedTagIds.forEach((id, i) => {
-      params[`tagId${i}`] = id;
-    });
-  }
-  if (tagMatchClauses.length === 1) {
-    conditions.push(tagMatchClauses[0]);
-  } else if (tagMatchClauses.length > 1) {
-    conditions.push(`(${tagMatchClauses.join(' OR ')})`);
-  }
-
-  const whereClause = conditions.length > 0 ? `WHERE ${conditions.join(' AND ')}` : '';
+  const { page = '1', limit = '20' } = req.query;
+  const { whereClause, params } = buildOrderListFilter(req.query, getUserIdFromHeader(req));
 
   // Get total count for pagination
   const countQuery = `SELECT COUNT(*) as total FROM orders o ${whereClause}`;
@@ -863,304 +632,22 @@ export const listOrders = (req, res) => {
     LIMIT @limit OFFSET @offset;
   `;
 
-  // Snapshot params before adding pagination limits (used later for profit aggregation)
-  const filterOnlyParams = { ...params };
+  const rows = db.prepare(query).all({ ...params, limit: limitNum, offset });
+  const orders = hydrateListedOrders(rows);
 
-  params.limit = limitNum;
-  params.offset = offset;
-
-  const rows = db.prepare(query).all(params);
-
-  // Load default profit calculation once for auto-calculated profit column
-  const defaultProfitCalc = db
-    .prepare("SELECT id, targetCurrencyCode FROM profit_calculations WHERE isDefault = 1 LIMIT 1;")
-    .get();
-  const profitTargetCurrency = defaultProfitCalc?.targetCurrencyCode ?? null;
-  const profitRateMap = new Map();
-  const allCurrenciesForProfit = defaultProfitCalc
-    ? db.prepare("SELECT * FROM currencies ORDER BY code ASC;").all()
-    : [];
-  if (defaultProfitCalc) {
-    db.prepare(
-      "SELECT fromCurrencyCode, toCurrencyCode, rate FROM profit_exchange_rates WHERE profitCalculationId = ?;"
-    ).all(defaultProfitCalc.id).forEach((r) => {
-      profitRateMap.set(`${r.fromCurrencyCode}_${r.toCurrencyCode}`, r.rate);
-    });
-  }
-
-  const calcConvertToTarget = (amount, currency) => {
-    if (!profitTargetCurrency) return null;
-    if (currency === profitTargetCurrency) return amount;
-    const rate = profitRateMap.get(`${currency}_${profitTargetCurrency}`);
-    if (!rate) return null;
-    return convertCurrency(amount, rate, currency, profitTargetCurrency, allCurrenciesForProfit);
-  };
-
-  // Total profit for filtered orders with status = completed only (list may show cancelled/saved for records).
-  // Same permission as the dashboard stats and the floating profit panel.
-  const orderListPermissions = getUserPermissions(userId);
-  const canViewDashboardStats = orderListPermissions?.actions?.viewDashboardStats === true;
-  let totalCalculatedProfit = null;
-  if (canViewDashboardStats && profitTargetCurrency) {
-    const profitWhereClause = whereClause
-      ? `${whereClause} AND o.status = 'completed'`
-      : `WHERE o.status = 'completed'`;
-    const allFilteredOrdersQuery = `
-      SELECT o.id, o.fromCurrency, o.toCurrency, o.amountBuy, o.amountSell
-      FROM orders o
-      ${profitWhereClause}
-    `;
-    const allFilteredOrders = db.prepare(allFilteredOrdersQuery).all(filterOnlyParams);
-    let profitSum = 0;
-    for (const o of allFilteredOrders) {
-      const scEntries = getServiceChargeEntriesForOrder(o.id);
-      const cp = computeCalculatedProfit(o, scEntries, profitTargetCurrency, calcConvertToTarget);
-      if (cp !== null) profitSum += cp;
-    }
-    totalCalculatedProfit = profitSum;
-  }
-
-  // Parse JSON fields and check for beneficiaries
-  const orders = rows.map((rawRow) => {
-    const { pinSortOrder, ...order } = rawRow;
-    const pinned = pinSortOrder != null;
-    const pinOrder = pinned ? pinSortOrder : undefined;
-    try {
-      // Check if order has beneficiaries
-      const beneficiaryCount = db
-        .prepare("SELECT COUNT(*) as count FROM order_beneficiaries WHERE orderId = ?;")
-        .get(order.id);
-      const hasBeneficiaries = (beneficiaryCount?.count || 0) > 0;
-
-      const buyAccounts = buildBuyAccountsForOrder(order.id);
-      const sellAccounts = buildSellAccountsForOrder(order.id);
-
-      // Get tags for this order
-      const tags = db
-        .prepare(
-          `SELECT t.id, t.name, t.color 
-           FROM tags t
-           INNER JOIN order_tag_assignments ota ON ota.tagId = t.id
-           WHERE ota.orderId = ?
-           ORDER BY t.name ASC;`
-        )
-        .all(order.id);
-
-      const profitAndCharges = resolveOrderProfitAndServiceCharges(order);
-
-      const calculatedProfit = computeCalculatedProfit(
-        order,
-        profitAndCharges.serviceChargeEntries,
-        profitTargetCurrency,
-        calcConvertToTarget,
-      );
-
-      return {
-        ...order,
-        pinned,
-        pinOrder,
-        walletAddresses: order.walletAddresses ? JSON.parse(order.walletAddresses) : null,
-        bankDetails: order.bankDetails ? JSON.parse(order.bankDetails) : null,
-        hasBeneficiaries,
-        buyAccounts: buyAccounts.length > 0 ? buyAccounts : null,
-        sellAccounts: sellAccounts.length > 0 ? sellAccounts : null,
-        tags: tags.length > 0 ? tags : [],
-        ...profitAndCharges,
-        calculatedProfit,
-        calculatedProfitCurrency: profitTargetCurrency,
-      };
-    } catch (e) {
-      // Get tags for this order even in error case
-      const tags = db
-        .prepare(
-          `SELECT t.id, t.name, t.color 
-           FROM tags t
-           INNER JOIN order_tag_assignments ota ON ota.tagId = t.id
-           WHERE ota.orderId = ?
-           ORDER BY t.name ASC;`
-        )
-        .all(order.id);
-
-      const profitAndCharges = resolveOrderProfitAndServiceCharges(order, {
-        includeDraftFallback: false,
-      });
-
-      const calculatedProfit = computeCalculatedProfit(
-        order,
-        profitAndCharges.serviceChargeEntries,
-        profitTargetCurrency,
-        calcConvertToTarget,
-      );
-
-      return {
-        ...order,
-        pinned,
-        pinOrder,
-        walletAddresses: null,
-        bankDetails: null,
-        hasBeneficiaries: false,
-        buyAccounts: null,
-        sellAccounts: null,
-        tags: tags.length > 0 ? tags : [],
-        ...profitAndCharges,
-        calculatedProfit,
-        calculatedProfitCurrency: profitTargetCurrency,
-      };
-    }
-  });
-  
   res.json({
     orders,
     total,
     page: pageNum,
     limit: limitNum,
     totalPages,
-    totalCalculatedProfit: canViewDashboardStats ? totalCalculatedProfit : null,
-    totalCalculatedProfitCurrency: canViewDashboardStats ? profitTargetCurrency : null,
+    totalCalculatedProfit: null,
+    totalCalculatedProfitCurrency: null,
   });
 };
 
 export const exportOrders = (req, res) => {
-  // Extract query parameters (same as listOrders but without pagination)
-  const {
-    dateFrom,
-    dateTo,
-    handlerId,
-    createdById,
-    customerId,
-    fromCurrency,
-    toCurrency,
-    currencyPairs,
-    accountSearch,
-    status,
-    orderType,
-    tagId,
-    tagIds,
-    untagged,
-  } = req.query;
-
-  // Build WHERE clause conditions (same logic as listOrders)
-  const conditions = [];
-  const params = {};
-  const userId = getUserIdFromHeader(req);
-
-  const allowedOrderAccountIds = getAllowedAccountIdsForUser(userId, "order.account");
-  if (Array.isArray(allowedOrderAccountIds)) {
-    if (allowedOrderAccountIds.length === 0) {
-      conditions.push("1 = 0");
-    } else {
-      const placeholders = allowedOrderAccountIds.map((accountId, index) => {
-        const key = `orderAccountAccess${index}`;
-        params[key] = accountId;
-        return `@${key}`;
-      }).join(",");
-      conditions.push(`(
-        EXISTS (
-          SELECT 1 FROM order_receipts r
-          WHERE r.orderId = o.id AND r.accountId IN (${placeholders})
-        )
-        OR EXISTS (
-          SELECT 1 FROM order_payments p
-          WHERE p.orderId = o.id AND p.accountId IN (${placeholders})
-        )
-        OR EXISTS (
-          SELECT 1 FROM order_service_charges sc
-          WHERE sc.orderId = o.id AND sc.accountId IN (${placeholders})
-        )
-        OR o.serviceChargeAccountId IN (${placeholders})
-      )`);
-    }
-  }
-
-  if (dateFrom) {
-    conditions.push('DATE(COALESCE(o.orderDate, o.createdAt)) >= DATE(@dateFrom)');
-    params.dateFrom = dateFrom;
-  }
-  if (dateTo) {
-    conditions.push('DATE(COALESCE(o.orderDate, o.createdAt)) <= DATE(@dateTo)');
-    params.dateTo = dateTo;
-  }
-  if (handlerId) {
-    conditions.push('o.handlerId = @handlerId');
-    params.handlerId = parseInt(handlerId, 10);
-  }
-  if (createdById) {
-    conditions.push('o.createdBy = @createdById');
-    params.createdById = parseInt(createdById, 10);
-  }
-  if (customerId) {
-    conditions.push('o.customerId = @customerId');
-    params.customerId = parseInt(customerId, 10);
-  }
-  // Support multi-select currency pairs (comma-separated "FROM/TO" list)
-  if (currencyPairs) {
-    const pairList = String(currencyPairs).split(',').map((p) => p.trim()).filter(Boolean);
-    if (pairList.length === 1) {
-      const [from, to] = pairList[0].split('/');
-      if (from) { conditions.push('o.fromCurrency = @cpFrom0'); params.cpFrom0 = from; }
-      if (to) { conditions.push('o.toCurrency = @cpTo0'); params.cpTo0 = to; }
-    } else if (pairList.length > 1) {
-      const pairClauses = pairList.map((pair, i) => {
-        const [from, to] = pair.split('/');
-        const fromKey = `cpFrom${i}`;
-        const toKey = `cpTo${i}`;
-        params[fromKey] = from || '';
-        params[toKey] = to || '';
-        return `(o.fromCurrency = @${fromKey} AND o.toCurrency = @${toKey})`;
-      });
-      conditions.push(`(${pairClauses.join(' OR ')})`);
-    }
-  } else if (fromCurrency) {
-    conditions.push('o.fromCurrency = @fromCurrency');
-    params.fromCurrency = fromCurrency;
-    if (toCurrency) {
-      conditions.push('o.toCurrency = @toCurrency');
-      params.toCurrency = toCurrency;
-    }
-  }
-  if (accountSearch) {
-    appendOrderAccountSearchFilter(conditions, params, accountSearch);
-  }
-  if (status) {
-    conditions.push('o.status = @status');
-    params.status = status;
-  }
-  if (orderType) {
-    conditions.push('o.orderType = @orderType');
-    params.orderType = orderType;
-  }
-  const parsedTagIds = [];
-  if (tagIds) {
-    const parts = String(tagIds).split(',').map((v) => parseInt(v, 10)).filter((v) => !isNaN(v));
-    parsedTagIds.push(...parts);
-  } else if (tagId) {
-    const single = parseInt(tagId, 10);
-    if (!isNaN(single)) parsedTagIds.push(single);
-  }
-  const tagMatchClauses = [];
-  if (untagged === '1' || untagged === 'true') {
-    tagMatchClauses.push(`NOT EXISTS (
-      SELECT 1 FROM order_tag_assignments ota
-      WHERE ota.orderId = o.id
-    )`);
-  }
-  if (parsedTagIds.length > 0) {
-    const placeholders = parsedTagIds.map((_, i) => `@tagId${i}`).join(',');
-    tagMatchClauses.push(`EXISTS (
-      SELECT 1 FROM order_tag_assignments ota 
-      WHERE ota.orderId = o.id AND ota.tagId IN (${placeholders})
-    )`);
-    parsedTagIds.forEach((id, i) => {
-      params[`tagId${i}`] = id;
-    });
-  }
-  if (tagMatchClauses.length === 1) {
-    conditions.push(tagMatchClauses[0]);
-  } else if (tagMatchClauses.length > 1) {
-    conditions.push(`(${tagMatchClauses.join(' OR ')})`);
-  }
-
-  const whereClause = conditions.length > 0 ? `WHERE ${conditions.join(' AND ')}` : '';
+  const { whereClause, params } = buildOrderListFilter(req.query, getUserIdFromHeader(req));
 
   // Build query without pagination
   const query = `
@@ -1279,6 +766,45 @@ export const exportOrders = (req, res) => {
   });
 
   res.json(orders);
+};
+
+export const getOrderProfitTotal = (req, res) => {
+  const userId = getUserIdFromHeader(req);
+  const permissions = getUserPermissions(userId);
+  if (permissions?.actions?.viewDashboardStats !== true) {
+    return res.json({ totalCalculatedProfit: null, totalCalculatedProfitCurrency: null });
+  }
+  const { whereClause, params } = buildOrderListFilter(req.query, userId);
+  res.json(sumFilteredCalculatedProfit(whereClause, params));
+};
+
+export const getOrderStatusCounts = (req, res) => {
+  const userId = getUserIdFromHeader(req);
+  const { whereClause, params } = buildOrderListFilter({}, userId);
+  const rows = db.prepare(`
+    SELECT o.status AS status, COUNT(*) AS count
+    FROM orders o
+    ${whereClause}
+    GROUP BY o.status
+  `).all(params);
+  const counts = { total: 0, saved: 0, completed: 0, cancelled: 0 };
+  for (const row of rows) {
+    const count = Number(row.count) || 0;
+    counts.total += count;
+    if (row.status === "saved" || row.status === "completed" || row.status === "cancelled") {
+      counts[row.status] = count;
+    }
+  }
+  res.json(counts);
+};
+
+export const getOrderProfitAmounts = (req, res) => {
+  const userId = getUserIdFromHeader(req);
+  const { whereClause, params } = buildOrderListFilter(
+    { ...req.query, status: req.query.status || "completed" },
+    userId,
+  );
+  res.json({ profits: listResolvedProfitAmounts(whereClause, params) });
 };
 
 export const getPinnedOrderIds = (req, res) => {

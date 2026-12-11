@@ -24,7 +24,7 @@ import {
   useGetAccountsQuery,
   useGetCurrenciesQuery,
   useGetCustomerOptionsQuery,
-  useGetOrdersQuery,
+  useGetOrderStatusCountsQuery,
   useGetUsersQuery,
   useGetProfitCalculationsQuery,
   useGetProfitCalculationQuery,
@@ -512,7 +512,7 @@ export default function DashboardPage() {
   const { data: customersData } = useGetCustomerOptionsQuery(undefined, { skip: !canViewStats });
   const customers = customersData?.customers ?? [];
   const { data: users = [] } = useGetUsersQuery(undefined, { skip: !canViewStats });
-  const { data: ordersData } = useGetOrdersQuery({ limit: 10000 }, { skip: !canViewStats });
+  const { data: orderCounts } = useGetOrderStatusCountsQuery(undefined, { skip: !canViewStats });
   const { data: fetchedAccounts = [] } = useGetAccountsQuery(undefined, {
     skip: !canViewStats && !canViewCurrencyPool,
   });
@@ -583,21 +583,17 @@ export default function DashboardPage() {
     localStorage.setItem(displayKey, JSON.stringify(display));
   }, [display, displayKey]);
 
-  const orders = ordersData?.orders ?? [];
-  const totalOrders = ordersData?.total ?? 0;
-
   const stats = useMemo(() => {
-    const ordersArray = Array.isArray(orders) ? orders : [];
     return {
-      orders: totalOrders,
-      saved: ordersArray.filter((o) => o.status === "saved").length,
-      completed: ordersArray.filter((o) => o.status === "completed").length,
-      cancelled: ordersArray.filter((o) => o.status === "cancelled").length,
+      orders: orderCounts?.total ?? 0,
+      saved: orderCounts?.saved ?? 0,
+      completed: orderCounts?.completed ?? 0,
+      cancelled: orderCounts?.cancelled ?? 0,
       currencies: currencies.length,
       customers: customers.length,
       users: users.filter((user) => !isUserSuspended(user)).length,
     };
-  }, [orders, totalOrders, currencies.length, customers.length, users]);
+  }, [orderCounts, currencies.length, customers.length, users]);
 
   // Build ordered pool list
   const orderedPools = useMemo(() => {

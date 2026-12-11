@@ -39,6 +39,7 @@ import {
   useGetCurrenciesQuery,
   useGetCustomerOptionsQuery,
   useGetOrdersQuery,
+  useGetOrderProfitTotalQuery,
   useGetUsersQuery,
   useUpdateOrderMutation,
   useUpdateOrderStatusMutation,
@@ -121,8 +122,11 @@ export default function OrdersPage() {
   const { data: ordersData, isLoading, refetch: refetchOrders } = useGetOrdersQuery(queryParams);
   const orders = ordersData?.orders || [];
   const totalOrders = ordersData?.total || 0;
-  const totalCalculatedProfit = ordersData?.totalCalculatedProfit ?? null;
-  const totalCalculatedProfitCurrency = ordersData?.totalCalculatedProfitCurrency ?? null;
+  const canViewProfit = hasActionPermission(authUser, "viewDashboardStats");
+  const { data: profitTotal, isFetching: isProfitTotalLoading } = useGetOrderProfitTotalQuery(
+    exportQueryParams,
+    { skip: !isFilterExpanded || !canViewProfit },
+  );
 
   const { data: pinsData } = useGetOrderPinsQuery(undefined, { skip: !authUser?.id || !canPinOrders });
   const pinnedOrderIds = pinsData?.orderIds ?? [];
@@ -139,9 +143,19 @@ export default function OrdersPage() {
   const { data: currencies = [] } = useGetCurrenciesQuery();
   const currencyByCode = useCurrencyByCode();
   const { data: users = [] } = useGetUsersQuery();
-  const { data: orderAccounts = [] } = useGetAccountsQuery({ scope: "order.account", includeDormant: true });
-  const { data: profitAccounts = [] } = useGetAccountsQuery({ scope: "profit.account", includeDormant: true });
-  const { data: serviceChargeAccounts = [] } = useGetAccountsQuery({ scope: "serviceCharge.account", includeDormant: true });
+  const [accountListsEnabled, setAccountListsEnabled] = useState(false);
+  const { data: orderAccounts = [] } = useGetAccountsQuery(
+    { scope: "order.account", includeDormant: true },
+    { skip: !accountListsEnabled },
+  );
+  const { data: profitAccounts = [] } = useGetAccountsQuery(
+    { scope: "profit.account", includeDormant: true },
+    { skip: !accountListsEnabled },
+  );
+  const { data: serviceChargeAccounts = [] } = useGetAccountsQuery(
+    { scope: "serviceCharge.account", includeDormant: true },
+    { skip: !accountListsEnabled },
+  );
   const accounts = useMemo(() => {
     const byId = new Map<number, (typeof orderAccounts)[number]>();
     [
@@ -472,6 +486,12 @@ export default function OrdersPage() {
     showRemarks,
     setShowRemarks,
   } = useViewOrderModal();
+
+  useEffect(() => {
+    if (unifiedOrder.isOpen || importModalOpen || viewModalOrderId || makePaymentModalOrderId) {
+      setAccountListsEnabled(true);
+    }
+  }, [unifiedOrder.isOpen, importModalOpen, viewModalOrderId, makePaymentModalOrderId]);
   
   const renderProfitServiceCharges = () => {
     if (!orderDetails) return null;
@@ -1460,10 +1480,10 @@ export default function OrdersPage() {
               currencyPairs={currencyPairs}
               tags={tags}
               tagFilterLabel={tagFilterLabel}
-              canViewProfit={hasActionPermission(authUser, "viewDashboardStats")}
-              totalCalculatedProfit={totalCalculatedProfit}
-              totalCalculatedProfitCurrency={totalCalculatedProfitCurrency}
-              isOrdersLoading={isLoading}
+              canViewProfit={canViewProfit}
+              totalCalculatedProfit={profitTotal?.totalCalculatedProfit ?? null}
+              totalCalculatedProfitCurrency={profitTotal?.totalCalculatedProfitCurrency ?? null}
+              isOrdersLoading={isProfitTotalLoading}
             />
 
             <OrdersTable
