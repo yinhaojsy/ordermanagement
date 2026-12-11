@@ -3,7 +3,7 @@ import { useTranslation } from "react-i18next";
 import Badge from "../common/Badge";
 import { SearchableSelect } from "../common/SearchableSelect";
 import type { OrderFilters, DatePreset } from "../../types/orders";
-import type { OrderStatus, Tag, Customer, User, Currency } from "../../types";
+import type { OrderStatus, Tag, Customer, UserDirectoryEntry, Currency } from "../../types";
 import { isUserSuspended } from "../../utils/users/activeUsers";
 import { canonicalCurrencyPair, uniqueCanonicalCurrencyPairs } from "../../utils/orders/currencyPairs";
 
@@ -25,7 +25,7 @@ interface OrdersFiltersProps {
   tagFilterListRef: React.RefObject<HTMLDivElement | null>;
   onTagFilterKeyDown: (e: React.KeyboardEvent) => void;
   // Data
-  users: User[];
+  users: UserDirectoryEntry[];
   customers: import("../../types").CustomerOption[];
   currencyPairs: string[];
   tags: Tag[];

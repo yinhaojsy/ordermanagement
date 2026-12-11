@@ -5,7 +5,7 @@ import { SearchableSelect } from "../common/SearchableSelect";
 import { formatAccountSelectLabel } from "../../utils/accounts/accountDisplay";
 import { accountsForPicker } from "../../utils/accounts/accountDormant";
 import type { DatePreset } from "../../types/orders";
-import type { Tag, User, Account, Currency } from "../../types";
+import type { Tag, UserDirectoryEntry, Account, Currency } from "../../types";
 import type { ExpenseFilters } from "../../hooks/expenses/useExpensesFilters";
 
 interface ExpensesFiltersProps {
@@ -26,7 +26,7 @@ interface ExpensesFiltersProps {
   tagFilterListRef: React.RefObject<HTMLDivElement | null>;
   onTagFilterKeyDown: (e: React.KeyboardEvent) => void;
   // Data
-  users: User[];
+  users: UserDirectoryEntry[];
   accounts: Account[];
   currencies: Currency[];
   tags: Tag[];

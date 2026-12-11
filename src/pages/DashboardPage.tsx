@@ -25,7 +25,7 @@ import {
   useGetCurrenciesQuery,
   useGetCustomerOptionsQuery,
   useGetOrderStatusCountsQuery,
-  useGetUsersQuery,
+  useGetUserDirectoryQuery,
   useGetProfitCalculationsQuery,
   useGetProfitCalculationQuery,
   useGetCustomerDepositTotalsByCurrencyQuery,
@@ -511,7 +511,7 @@ export default function DashboardPage() {
   const { data: currencies = [] } = useGetCurrenciesQuery(undefined, { skip: !canViewStats });
   const { data: customersData } = useGetCustomerOptionsQuery(undefined, { skip: !canViewStats });
   const customers = customersData?.customers ?? [];
-  const { data: users = [] } = useGetUsersQuery(undefined, { skip: !canViewStats });
+  const { data: users = [] } = useGetUserDirectoryQuery(undefined, { skip: !canViewStats });
   const { data: orderCounts } = useGetOrderStatusCountsQuery(undefined, { skip: !canViewStats });
   const { data: fetchedAccounts = [] } = useGetAccountsQuery(undefined, {
     skip: !canViewStats && !canViewCurrencyPool,

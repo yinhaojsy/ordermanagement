@@ -1,7 +1,7 @@
 import React from "react";
 import Badge from "../common/Badge";
 import { AccountTooltip } from "./AccountTooltip";
-import type { Order, Currency, Customer, User } from "../../types";
+import type { Order, Currency, Customer, UserDirectoryEntry } from "../../types";
 import type { OrderStatus } from "../../types";
 import { formatDate } from "../../utils/format";
 import type { Account } from "../../types";
@@ -17,7 +17,7 @@ interface OrdersTableColumnsProps {
   order: Order;
   accounts: Account[];
   customers?: import("../../types").CustomerOption[];
-  users?: User[];
+  users?: UserDirectoryEntry[];
   currencyByCode: Map<string, Currency>;
   getStatusTone: (status: OrderStatus) => "amber" | "blue" | "emerald" | "rose" | "slate" | "orange";
   t: (key: string) => string;

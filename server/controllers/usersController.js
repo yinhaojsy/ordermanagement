@@ -2,6 +2,7 @@ import bcrypt from "bcryptjs";
 import { db } from "../db.js";
 
 const USER_SELECT_FIELDS = "id, name, email, role, displayBgColor, displayTextColor, sidebarBgColor, themeHeaderBg, themeCardBg, themeBorder, themeTextPrimary, themeTextSecondary, themeSidebarNavText, isSuspended";
+const USER_DIRECTORY_FIELDS = "id, name, role, isSuspended, displayBgColor, displayTextColor";
 
 const UPDATABLE_USER_FIELDS = new Set([
   "name",
@@ -22,6 +23,12 @@ const UPDATABLE_USER_FIELDS = new Set([
 
 export const listUsers = (_req, res) => {
   const rows = db.prepare(`SELECT ${USER_SELECT_FIELDS} FROM users ORDER BY name ASC;`).all();
+  res.json(rows);
+};
+
+/** Names for filters and pickers. Any signed-in user may call this. Emails stay on the admin list. */
+export const listUserDirectory = (_req, res) => {
+  const rows = db.prepare(`SELECT ${USER_DIRECTORY_FIELDS} FROM users ORDER BY name ASC;`).all();
   res.json(rows);
 };
 

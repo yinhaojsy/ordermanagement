@@ -40,7 +40,7 @@ import {
   useGetCustomerOptionsQuery,
   useGetOrdersQuery,
   useGetOrderProfitTotalQuery,
-  useGetUsersQuery,
+  useGetUserDirectoryQuery,
   useUpdateOrderMutation,
   useUpdateOrderStatusMutation,
   useDeleteOrderMutation,
@@ -142,7 +142,7 @@ export default function OrdersPage() {
   const customers = customersData?.customers ?? [];
   const { data: currencies = [] } = useGetCurrenciesQuery();
   const currencyByCode = useCurrencyByCode();
-  const { data: users = [] } = useGetUsersQuery();
+  const { data: users = [] } = useGetUserDirectoryQuery();
   const [accountListsEnabled, setAccountListsEnabled] = useState(false);
   const { data: orderAccounts = [] } = useGetAccountsQuery(
     { scope: "order.account", includeDormant: true },

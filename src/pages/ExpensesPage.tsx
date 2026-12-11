@@ -25,7 +25,7 @@ import {
   useGetAccountsQuery,
   useGetExpenseChangesQuery,
   useGetTagsQuery,
-  useGetUsersQuery,
+  useGetUserDirectoryQuery,
   useGetCurrenciesQuery,
   useBatchAssignTagsMutation,
   useBatchUnassignTagsMutation,
@@ -71,7 +71,7 @@ export default function ExpensesPage() {
   const totalPages = Math.ceil(totalExpenses / 20);
   const { data: accounts = [] } = useGetAccountsQuery({ scope: "expense.account", includeDormant: true });
   const { data: tags = [] } = useGetTagsQuery();
-  const { data: users = [] } = useGetUsersQuery();
+  const { data: users = [] } = useGetUserDirectoryQuery();
   const { data: currencies = [] } = useGetCurrenciesQuery();
   const currencyByCode = useCurrencyByCode();
   const [createExpense, { isLoading: isCreating }] = useCreateExpenseMutation();

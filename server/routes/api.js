@@ -66,6 +66,7 @@ import {
 } from "../controllers/customerLedgerController.js";
 import {
   listUsers,
+  listUserDirectory,
   createUser,
   updateUser,
   suspendUser,
@@ -443,6 +444,7 @@ protectedRouter.get("/customers/ledger/:entryId/changes", section("customers"), 
 protectedRouter.put("/customers/:id/ledger/:entryId", section("customers"), action("editDeleteCustomerLedger"), updateLedgerEntry);
 protectedRouter.delete("/customers/:id/ledger/:entryId", section("customers"), action("editDeleteCustomerLedger"), deleteLedgerEntry);
 
+protectedRouter.get("/users/directory", listUserDirectory);
 protectedRouter.get("/users", requireAdmin, listUsers);
 protectedRouter.post("/users", requireAdmin, createUser);
 protectedRouter.put("/users/:id", requireAdmin, updateUser);

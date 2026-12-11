@@ -25,7 +25,7 @@ import {
   useGetAccountsQuery,
   useGetTransferChangesQuery,
   useGetTagsQuery,
-  useGetUsersQuery,
+  useGetUserDirectoryQuery,
   useGetCurrenciesQuery,
   useBatchAssignTagsMutation,
   useBatchUnassignTagsMutation,
@@ -70,7 +70,7 @@ export default function TransfersPage() {
   const totalPages = Math.ceil(totalTransfers / 20);
   const { data: accounts = [] } = useGetAccountsQuery({ scope: "transfer.account", includeDormant: true });
   const { data: tags = [] } = useGetTagsQuery();
-  const { data: users = [] } = useGetUsersQuery();
+  const { data: users = [] } = useGetUserDirectoryQuery();
   const { data: currencies = [] } = useGetCurrenciesQuery();
   const currencyByCode = useCurrencyByCode();
   const [createTransfer, { isLoading: isCreating }] = useCreateTransferMutation();

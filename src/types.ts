@@ -151,6 +151,16 @@ export interface User {
   isSuspended?: number | boolean;
 }
 
+/** Filter and picker list. Does not include email or other account fields. */
+export interface UserDirectoryEntry {
+  id: number;
+  name: string;
+  role: string;
+  isSuspended?: number | boolean | null;
+  displayBgColor?: string | null;
+  displayTextColor?: string | null;
+}
+
 export interface AuthResponse {
   id: number;
   name: string;

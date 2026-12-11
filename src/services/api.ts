@@ -9,6 +9,7 @@ import type {
   CustomerListSortField,
   CustomerListSortDir,
   User,
+  UserDirectoryEntry,
   Role,
   Order,
   OrderAuditEntry,
@@ -778,6 +779,16 @@ export const api = createApi({
     }),
     getUsers: builder.query<User[], void>({
       query: () => "users",
+      providesTags: (result) =>
+        result
+          ? [
+              ...result.map(({ id }) => ({ type: "User" as const, id })),
+              { type: "User" as const, id: "LIST" },
+            ]
+          : [{ type: "User" as const, id: "LIST" }],
+    }),
+    getUserDirectory: builder.query<UserDirectoryEntry[], void>({
+      query: () => "users/directory",
       providesTags: (result) =>
         result
           ? [
@@ -2963,6 +2974,7 @@ export const {
   useUpdateCustomerMutation,
   useDeleteCustomerMutation,
   useGetUsersQuery,
+  useGetUserDirectoryQuery,
   useAddUserMutation,
   useUpdateUserMutation,
   useDeleteUserMutation,

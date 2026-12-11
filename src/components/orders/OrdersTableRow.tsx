@@ -1,5 +1,5 @@
 import React from "react";
-import type { Order, AuthResponse, Currency, Customer, User } from "../../types";
+import type { Order, AuthResponse, Currency, Customer, UserDirectoryEntry } from "../../types";
 import { renderOrderCell } from "./OrdersTableColumns";
 import { OrderActionsMenu } from "./OrderActionsMenu";
 import type { Account } from "../../types";
@@ -11,7 +11,7 @@ interface OrdersTableRowProps {
   visibleColumns: Set<string>;
   accounts: Account[];
   customers?: import("../../types").CustomerOption[];
-  users?: User[];
+  users?: UserDirectoryEntry[];
   currencyByCode: Map<string, Currency>;
   getStatusTone: (status: OrderStatus) => "amber" | "blue" | "emerald" | "rose" | "slate" | "orange";
   // Selection
