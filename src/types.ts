@@ -250,8 +250,12 @@ export interface Order {
   sellAccountId?: number;
   buyAccountName?: string;
   sellAccountName?: string;
-  buyAccounts?: Array<{ accountId: number | null; accountName: string; amount: number; isCof?: boolean }>;
-  sellAccounts?: Array<{ accountId: number | null; accountName: string; amount: number; isCof?: boolean }>;
+  buyAccountDisplayBgColor?: string | null;
+  buyAccountDisplayTextColor?: string | null;
+  sellAccountDisplayBgColor?: string | null;
+  sellAccountDisplayTextColor?: string | null;
+  buyAccounts?: Array<{ accountId: number | null; accountName: string; amount: number; isCof?: boolean; displayBgColor?: string | null; displayTextColor?: string | null }>;
+  sellAccounts?: Array<{ accountId: number | null; accountName: string; amount: number; isCof?: boolean; displayBgColor?: string | null; displayTextColor?: string | null }>;
   paymentFlow?: PaymentFlow;
   actualAmountBuy?: number;
   actualAmountSell?: number;

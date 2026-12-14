@@ -6,6 +6,8 @@ export interface OrderAccountLeg {
   accountName: string;
   amount: number;
   isCof?: boolean;
+  displayBgColor?: string | null;
+  displayTextColor?: string | null;
 }
 
 export function isCofAccountLeg(

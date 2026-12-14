@@ -617,6 +617,10 @@ export const listOrders = (req, res) => {
     SELECT o.*, c.name as customerName, u.name as handlerName,
            COALESCE(cu.name, u.name) as createdByName,
            buyAcc.name as buyAccountName, sellAcc.name as sellAccountName,
+           buyAcc.displayBgColor as buyAccountDisplayBgColor,
+           buyAcc.displayTextColor as buyAccountDisplayTextColor,
+           sellAcc.displayBgColor as sellAccountDisplayBgColor,
+           sellAcc.displayTextColor as sellAccountDisplayTextColor,
            op.sortOrder AS pinSortOrder
     FROM orders o
     LEFT JOIN customers c ON c.id = o.customerId

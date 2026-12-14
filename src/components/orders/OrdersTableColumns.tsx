@@ -23,18 +23,18 @@ interface OrdersTableColumnsProps {
   t: (key: string) => string;
 }
 
-function getAccountStyle(
-  accountId: number | null | undefined,
-  accounts: Account[],
+function colorChipStyle(
+  ownBg: string | null | undefined,
+  ownText: string | null | undefined,
+  currencyCode: string | null | undefined,
   currencyByCode: Map<string, Currency>,
 ): React.CSSProperties | undefined {
-  if (!accountId) return undefined;
-  const account = accounts.find((a) => a.id === accountId);
-  const poolCurrency = account ? currencyByCode.get(account.currencyCode) : undefined;
-  const effectiveBg = account?.displayBgColor || poolCurrency?.accountPoolDisplayBgColor;
+  const trimmedBg = ownBg?.trim() || "";
+  const poolCurrency = currencyCode ? currencyByCode.get(currencyCode) : undefined;
+  const effectiveBg = trimmedBg || poolCurrency?.accountPoolDisplayBgColor || "";
   if (!effectiveBg) return undefined;
-  const effectiveText = account?.displayBgColor
-    ? (account.displayTextColor || "#ffffff")
+  const effectiveText = trimmedBg
+    ? (ownText?.trim() || "#ffffff")
     : (poolCurrency?.accountPoolDisplayTextColor || "#ffffff");
   return {
     backgroundColor: effectiveBg,
@@ -44,6 +44,22 @@ function getAccountStyle(
     padding: "0.125rem 0.375rem",
     display: "inline-block",
   };
+}
+
+function getAccountStyle(
+  accountId: number | null | undefined,
+  accounts: Account[],
+  currencyByCode: Map<string, Currency>,
+  currencyCode?: string | null,
+  explicit?: { displayBgColor?: string | null; displayTextColor?: string | null },
+): React.CSSProperties | undefined {
+  const account = accountId ? accounts.find((a) => a.id === accountId) : undefined;
+  const explicitBg = explicit?.displayBgColor?.trim() || "";
+  const accountBg = account?.displayBgColor?.trim() || "";
+  const ownBg = explicitBg || accountBg;
+  const ownText = explicitBg ? explicit?.displayTextColor : account?.displayTextColor;
+  const code = account?.currencyCode || currencyCode;
+  return colorChipStyle(ownBg, ownText, code, currencyByCode);
 }
 
 function getCofStyle(): React.CSSProperties {
@@ -65,11 +81,16 @@ function accountLegCellStyle(
   leg: OrderAccountLeg | null,
   accounts: Account[],
   currencyByCode: Map<string, Currency>,
+  currencyCode?: string | null,
   fallbackAccountId?: number | null,
+  fallbackColors?: { displayBgColor?: string | null; displayTextColor?: string | null },
 ): React.CSSProperties | undefined {
-  if (!leg) return getAccountStyle(fallbackAccountId, accounts, currencyByCode);
+  if (!leg) return getAccountStyle(fallbackAccountId, accounts, currencyByCode, currencyCode, fallbackColors);
   if (isCofAccountLeg(leg)) return getCofStyle();
-  return getAccountStyle(leg.accountId, accounts, currencyByCode);
+  return getAccountStyle(leg.accountId, accounts, currencyByCode, currencyCode, {
+    displayBgColor: leg.displayBgColor,
+    displayTextColor: leg.displayTextColor,
+  });
 }
 
 /**
@@ -190,6 +211,8 @@ export function renderOrderCell({
                 accountId: order.buyAccountId,
                 accountName: fallbackAccountName || `Account #${order.buyAccountId}`,
                 amount: order.actualAmountBuy ?? order.amountBuy ?? 0,
+                displayBgColor: order.buyAccountDisplayBgColor,
+                displayTextColor: order.buyAccountDisplayTextColor,
               }]
             : [];
 
@@ -197,9 +220,13 @@ export function renderOrderCell({
       const accountName = firstAccount
         ? accountLegDisplayName(firstAccount, t)
         : fallbackAccountName || "-";
+      const buyAccountColors = {
+        displayBgColor: order.buyAccountDisplayBgColor,
+        displayTextColor: order.buyAccountDisplayTextColor,
+      };
       const buyAccountStyle = firstAccount
-        ? accountLegCellStyle(firstAccount, accounts, currencyByCode, order.buyAccountId)
-        : getAccountStyle(order.buyAccountId, accounts, currencyByCode);
+        ? accountLegCellStyle(firstAccount, accounts, currencyByCode, order.fromCurrency, order.buyAccountId, buyAccountColors)
+        : getAccountStyle(order.buyAccountId, accounts, currencyByCode, order.fromCurrency, buyAccountColors);
       const buyAccountsForTooltip = buyAccounts.map((a) => ({
         ...a,
         accountName: accountLegDisplayName(a, t),
@@ -284,6 +311,8 @@ export function renderOrderCell({
                 accountId: order.sellAccountId,
                 accountName: fallbackAccountName || `Account #${order.sellAccountId}`,
                 amount: order.actualAmountSell ?? order.amountSell ?? 0,
+                displayBgColor: order.sellAccountDisplayBgColor,
+                displayTextColor: order.sellAccountDisplayTextColor,
               }]
             : [];
 
@@ -291,9 +320,13 @@ export function renderOrderCell({
       const accountName = firstAccount
         ? accountLegDisplayName(firstAccount, t)
         : fallbackAccountName || "-";
+      const sellAccountColors = {
+        displayBgColor: order.sellAccountDisplayBgColor,
+        displayTextColor: order.sellAccountDisplayTextColor,
+      };
       const sellAccountStyle = firstAccount
-        ? accountLegCellStyle(firstAccount, accounts, currencyByCode, order.sellAccountId)
-        : getAccountStyle(order.sellAccountId, accounts, currencyByCode);
+        ? accountLegCellStyle(firstAccount, accounts, currencyByCode, order.toCurrency, order.sellAccountId, sellAccountColors)
+        : getAccountStyle(order.sellAccountId, accounts, currencyByCode, order.toCurrency, sellAccountColors);
       const sellAccountsForTooltip = sellAccounts.map((a) => ({
         ...a,
         accountName: accountLegDisplayName(a, t),

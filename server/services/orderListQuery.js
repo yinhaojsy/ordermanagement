@@ -238,6 +238,8 @@ function assembleAccountLegs(cashRows, cofRow) {
     amount: row.totalAmount,
     firstCreatedAt: row.firstCreatedAt,
     isCof: false,
+    displayBgColor: row.displayBgColor || null,
+    displayTextColor: row.displayTextColor || null,
   }));
   if (cofRow && Number(cofRow.totalAmount) > 0) {
     entries.push({
@@ -246,16 +248,20 @@ function assembleAccountLegs(cashRows, cofRow) {
       amount: cofRow.totalAmount,
       firstCreatedAt: cofRow.firstCreatedAt,
       isCof: true,
+      displayBgColor: null,
+      displayTextColor: null,
     });
   }
   entries.sort(
     (a, b) => new Date(a.firstCreatedAt).getTime() - new Date(b.firstCreatedAt).getTime(),
   );
-  return entries.map(({ accountId, accountName, amount, isCof }) => ({
+  return entries.map(({ accountId, accountName, amount, isCof, displayBgColor, displayTextColor }) => ({
     accountId,
     accountName,
     amount,
     isCof,
+    displayBgColor,
+    displayTextColor,
   }));
 }
 
@@ -414,11 +420,13 @@ export function hydrateListedOrders(rawRows) {
   const buyCash = groupByOrderId(queryByIds(
     ids,
     (placeholders) => `
-      SELECT r.orderId, r.accountId, a.name AS accountName, SUM(r.amount) AS totalAmount, MIN(r.createdAt) AS firstCreatedAt
+      SELECT r.orderId, r.accountId, a.name AS accountName,
+             a.displayBgColor AS displayBgColor, a.displayTextColor AS displayTextColor,
+             SUM(r.amount) AS totalAmount, MIN(r.createdAt) AS firstCreatedAt
       FROM order_receipts r
       LEFT JOIN accounts a ON a.id = r.accountId
       WHERE r.orderId IN (${placeholders}) AND r.accountId IS NOT NULL
-      GROUP BY r.orderId, r.accountId, a.name
+      GROUP BY r.orderId, r.accountId, a.name, a.displayBgColor, a.displayTextColor
     `,
   ));
   const buyCof = new Map(queryByIds(
@@ -434,11 +442,13 @@ export function hydrateListedOrders(rawRows) {
   const sellCash = groupByOrderId(queryByIds(
     ids,
     (placeholders) => `
-      SELECT p.orderId, p.accountId, a.name AS accountName, SUM(p.amount) AS totalAmount, MIN(p.createdAt) AS firstCreatedAt
+      SELECT p.orderId, p.accountId, a.name AS accountName,
+             a.displayBgColor AS displayBgColor, a.displayTextColor AS displayTextColor,
+             SUM(p.amount) AS totalAmount, MIN(p.createdAt) AS firstCreatedAt
       FROM order_payments p
       LEFT JOIN accounts a ON a.id = p.accountId
       WHERE p.orderId IN (${placeholders}) AND p.accountId IS NOT NULL
-      GROUP BY p.orderId, p.accountId, a.name
+      GROUP BY p.orderId, p.accountId, a.name, a.displayBgColor, a.displayTextColor
     `,
   ));
   const sellCof = new Map(queryByIds(
