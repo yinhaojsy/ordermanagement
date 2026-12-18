@@ -14,8 +14,9 @@ export function getJwtSecret() {
   return "dev-insecure-jwt-secret-change-me";
 }
 
-export function signAccessToken(userId) {
-  return jwt.sign({ sub: userId, type: "access" }, getJwtSecret(), {
+export function signAccessToken(userId, tokenVersion = 0) {
+  const version = Number.isInteger(tokenVersion) && tokenVersion >= 0 ? tokenVersion : 0;
+  return jwt.sign({ sub: userId, type: "access", tv: version }, getJwtSecret(), {
     expiresIn: ACCESS_TOKEN_TTL,
   });
 }

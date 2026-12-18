@@ -22,6 +22,12 @@ import {
   clearLoginLockout,
 } from "../utils/loginLockout.js";
 import {
+  getClientIp,
+  getIpLoginBlock,
+  recordIpLoginFailure,
+  clearIpLoginFailures,
+} from "../utils/loginIpLimit.js";
+import {
   createPasswordResetToken,
   verifyPasswordResetCode,
   markPasswordResetTokenUsed,
@@ -32,9 +38,30 @@ import { getAppDisplayName } from "../utils/appBranding.js";
 const FORGOT_PASSWORD_MESSAGE =
   "If an account exists for that email, we sent a reset code.";
 
+function sendIpLoginBlock(res, block) {
+  res.setHeader("Retry-After", String(block.retryAfterSeconds));
+  return res.status(429).json({
+    message: `Too many login attempts. Please try again in ${block.retryAfterMinutes} minutes.`,
+    code: "IP_LOGIN_LOCKED",
+    attemptsRemaining: 0,
+    retryAfterMinutes: block.retryAfterMinutes,
+  });
+}
+
+/** Unknown emails and wrong passwords share one per-IP failure count. */
+function rejectLoginAttempt(req, res, status, body) {
+  const ip = getClientIp(req);
+  const alreadyBlocked = getIpLoginBlock(ip);
+  if (alreadyBlocked) return sendIpLoginBlock(res, alreadyBlocked);
+  recordIpLoginFailure(ip);
+  return res.status(status).json(body);
+}
+
 function sendAuthSuccess(res, userRow) {
   clearLoginLockout(userRow.id);
-  const token = signAccessToken(userRow.id);
+  const versionRow = db.prepare("SELECT tokenVersion FROM users WHERE id = ?;").get(userRow.id);
+  const tokenVersion = Number.isInteger(versionRow?.tokenVersion) ? versionRow.tokenVersion : 0;
+  const token = signAccessToken(userRow.id, tokenVersion);
   setAuthCookie(res, token);
   const user = buildAuthUser(userRow);
   res.json(user);
@@ -48,9 +75,10 @@ export const login = async (req, res, next) => {
       return res.status(400).json({ message: "Email and password are required" });
     }
 
+    const ip = getClientIp(req);
     const user = getUserByEmail(email);
     if (!user) {
-      return res.status(401).json({
+      return rejectLoginAttempt(req, res, 401, {
         message: "Invalid credentials",
         code: "INVALID_CREDENTIALS",
       });
@@ -67,7 +95,7 @@ export const login = async (req, res, next) => {
     }
 
     if (!user.password) {
-      return res.status(401).json({
+      return rejectLoginAttempt(req, res, 401, {
         message: "Account has no password set. Ask an administrator to reset your password.",
         code: "NO_PASSWORD",
       });
@@ -76,13 +104,15 @@ export const login = async (req, res, next) => {
     const isMatch = await bcrypt.compare(password, user.password);
     if (!isMatch) {
       const failure = recordFailedLogin(user);
-      return res.status(failure.status).json({
+      return rejectLoginAttempt(req, res, failure.status, {
         message: failure.message,
         code: failure.code,
         attemptsRemaining: failure.attemptsRemaining,
         retryAfterMinutes: failure.retryAfterMinutes,
       });
     }
+
+    if (!getIpLoginBlock(ip)) clearIpLoginFailures(ip);
 
     if (user.totpEnabled && user.totpSecret) {
       clearLoginLockout(user.id);
@@ -161,7 +191,10 @@ export const me = (req, res, next) => {
   }
 };
 
-export const logout = (_req, res) => {
+export const logout = (req, res) => {
+  if (req.userId) {
+    db.prepare("UPDATE users SET tokenVersion = COALESCE(tokenVersion, 0) + 1 WHERE id = ?;").run(req.userId);
+  }
   clearAuthCookie(res);
   res.json({ success: true });
 };

@@ -46,6 +46,8 @@ const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
 const app = express();
+// One proxy hop (Railway). req.ip is then the caller, which login failure limits use.
+app.set("trust proxy", 1);
 
 const corsOrigins = process.env.CORS_ORIGINS
   ? process.env.CORS_ORIGINS.split(",").map((o) => o.trim()).filter(Boolean)
@@ -53,7 +55,7 @@ const corsOrigins = process.env.CORS_ORIGINS
 
 app.use(
   cors({
-    origin: corsOrigins ?? true,
+    origin: corsOrigins ?? false,
     credentials: true,
   }),
 );

@@ -270,7 +270,7 @@ import {
   requireAction,
   requireAnyAction,
 } from "../middleware/authMiddleware.js";
-import { loginRateLimiter, twoFactorRateLimiter, forgotPasswordRateLimiter, resetPasswordRateLimiter } from "../middleware/rateLimit.js";
+import { twoFactorRateLimiter, forgotPasswordRateLimiter, resetPasswordRateLimiter } from "../middleware/rateLimit.js";
 
 const section = requireSection;
 const action = requireAction;
@@ -289,18 +289,6 @@ const customerKycAccess = anyAction(
   "manageKycPolicy",
 );
 
-/** Sections that need read-only account lists (dropdowns); still scoped per role in listAccounts. */
-const accountListSections = [
-  "accounts",
-  "expenses",
-  "transfers",
-  "orders",
-  "profit",
-  "dividends",
-  "customers",
-  "dashboard",
-];
-
 const router = Router();
 const protectedRouter = Router();
 
@@ -318,7 +306,7 @@ router.get("/health", (_req, res) => res.json({ ok: true }));
 
 router.get("/settings/branding/public", getPublicBranding);
 
-router.post("/auth/login", loginRateLimiter, login);
+router.post("/auth/login", login);
 router.post("/auth/verify-2fa", twoFactorRateLimiter, verify2fa);
 router.post("/auth/forgot-password", forgotPasswordRateLimiter, forgotPassword);
 router.post("/auth/reset-password", resetPasswordRateLimiter, resetPassword);
@@ -495,11 +483,11 @@ protectedRouter.delete("/orders/:id/pin", section("orders"), unpinOrder);
 protectedRouter.put("/orders/:id", section("orders"), updateOrder);
 protectedRouter.delete("/orders/:id", section("orders"), deleteOrder);
 
-protectedRouter.get("/accounts", anySection(...accountListSections), listAccounts);
-protectedRouter.get("/accounts/summary", anySection(...accountListSections), getAccountsSummary);
+protectedRouter.get("/accounts", section("accounts"), listAccounts);
+protectedRouter.get("/accounts/summary", section("accounts"), getAccountsSummary);
 protectedRouter.get(
   "/accounts/currency/:currencyCode",
-  anySection(...accountListSections),
+  section("accounts"),
   getAccountsByCurrency,
 );
 protectedRouter.get("/accounts/debug/references", requireAdmin, getAllReferences);

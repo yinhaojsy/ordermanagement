@@ -2,14 +2,16 @@ import { db } from "../db.js";
 import { extractBearerToken, verifyToken } from "../utils/tokens.js";
 import { getUserPermissionsForRole } from "../utils/userAuth.js";
 
-function resolveUserIdFromToken(token) {
+function resolveAccessToken(token) {
   const payload = verifyToken(token);
   if (!payload?.sub || payload.type !== "access") {
     return null;
   }
   const userId = parseInt(String(payload.sub), 10);
   if (!Number.isFinite(userId) || userId <= 0) return null;
-  return userId;
+  const tokenVersion = payload.tv === undefined || payload.tv === null ? 0 : Number(payload.tv);
+  if (!Number.isInteger(tokenVersion) || tokenVersion < 0) return null;
+  return { userId, tokenVersion };
 }
 
 function isAdminRole(req) {
@@ -28,14 +30,18 @@ export function authenticate(req, res, next) {
       return res.status(401).json({ message: "Authentication required" });
     }
 
-    const userId = resolveUserIdFromToken(token);
-    if (!userId) {
+    const access = resolveAccessToken(token);
+    if (!access) {
       return res.status(401).json({ message: "Invalid or expired token" });
     }
 
-    const user = db.prepare("SELECT id, email, role, isSuspended FROM users WHERE id = ?;").get(userId);
+    const user = db.prepare("SELECT id, email, role, isSuspended, tokenVersion FROM users WHERE id = ?;").get(access.userId);
     if (!user) {
       return res.status(401).json({ message: "User not found" });
+    }
+    const currentVersion = Number.isInteger(user.tokenVersion) ? user.tokenVersion : 0;
+    if (access.tokenVersion !== currentVersion) {
+      return res.status(401).json({ message: "Invalid or expired token" });
     }
     if (user.isSuspended) {
       return res.status(401).json({
@@ -44,6 +50,7 @@ export function authenticate(req, res, next) {
       });
     }
 
+    const userId = access.userId;
     req.userId = userId;
     req.user = { id: user.id, email: user.email, role: user.role };
     next();

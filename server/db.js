@@ -174,6 +174,9 @@ const ensureSchema = () => {
   if (!userColumnNames.includes("isSuspended")) {
     db.prepare("ALTER TABLE users ADD COLUMN isSuspended INTEGER NOT NULL DEFAULT 0;").run();
   }
+  if (!userColumnNames.includes("tokenVersion")) {
+    db.prepare("ALTER TABLE users ADD COLUMN tokenVersion INTEGER NOT NULL DEFAULT 0;").run();
+  }
 
   db.prepare(
     `CREATE TABLE IF NOT EXISTS auth_email_tokens (
