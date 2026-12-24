@@ -5,7 +5,7 @@ import { ReceiptUploadSection } from "./ReceiptUploadSection";
 import { PaymentUploadSection } from "./PaymentUploadSection";
 import type { Account, Order, AuthResponse } from "../../types";
 import type { UploadItem } from "../../hooks/orders/useViewOrderModal";
-import { canPerformOrderActions } from "../../utils/orderPermissions";
+import { canCompleteOrConfirmOrders, canPerformOrderActions } from "../../utils/orderPermissions";
 
 interface OnlineOrderUploadsSectionProps {
   orderDetails: any; // Order details with receipts, payments, order, etc.
@@ -125,6 +125,7 @@ const OnlineOrderUploadsSectionComponent: React.FC<OnlineOrderUploadsSectionProp
 }) => {
   const isDisabled = orderDetails.order.status === "completed" || orderDetails.order.status === "cancelled";
   const canPerformActions = canPerformOrderActions(orderDetails.order, authUser);
+  const canConfirm = canCompleteOrConfirmOrders(authUser);
   
   const containerClassName = layout === "grid" ? "lg:col-span-2 space-y-4" : "space-y-4";
 
@@ -170,6 +171,7 @@ const OnlineOrderUploadsSectionComponent: React.FC<OnlineOrderUploadsSectionProp
               onViewImage={(src, type, title) => setViewerModal({ isOpen: true, src, type, title })}
               onViewPdf={openPdfInNewTab}
               canReplaceDraftUpload={!isDisabled && canPerformActions}
+              canConfirm={canConfirm}
               onReplaceUploadedFile={
                 onReplaceDraftReceiptFile
                   ? (file) => onReplaceDraftReceiptFile(receipt.id, file)
@@ -275,6 +277,7 @@ const OnlineOrderUploadsSectionComponent: React.FC<OnlineOrderUploadsSectionProp
               onViewImage={(src, type, title) => setViewerModal({ isOpen: true, src, type, title })}
               onViewPdf={openPdfInNewTab}
               canReplaceDraftUpload={!isDisabled && canPerformActions}
+              canConfirm={canConfirm}
               onReplaceUploadedFile={
                 onReplaceDraftPaymentFile
                   ? (file) => onReplaceDraftPaymentFile(payment.id, file)

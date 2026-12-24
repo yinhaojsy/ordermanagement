@@ -72,6 +72,7 @@ const ACTION_GROUPS = [
     section: "orders",
     actions: [
       { key: "createOrder", labelKey: "roles.createOrder" },
+      { key: "requiresApproval", labelKey: "roles.requiresApproval" },
       { key: "editAnyOrder", labelKey: "roles.editAnyOrder" },
       { key: "viewOrderAuditTrail", labelKey: "roles.viewOrderAuditTrail" },
       { key: "cancelOrder", labelKey: "roles.cancelOrder" },

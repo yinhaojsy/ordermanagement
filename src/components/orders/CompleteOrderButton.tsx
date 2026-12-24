@@ -1,7 +1,7 @@
 import React from "react";
 import { ORDER_RECEIPT_PAYMENT_TOLERANCE } from "../../utils/orders/orderAmountTolerance";
 import type { Currency, AuthResponse } from "../../types";
-import { canPerformOrderActions } from "../../utils/orderPermissions";
+import { canCompleteOrConfirmOrders, canPerformOrderActions } from "../../utils/orderPermissions";
 
 interface OrderDetails {
   order: {
@@ -40,7 +40,7 @@ const CompleteOrderButtonComponent: React.FC<CompleteOrderButtonProps> = ({
   const isDisabled = orderDetails.order.status === "completed" || orderDetails.order.status === "cancelled";
   const canPerformActions = canPerformOrderActions(orderDetails.order as any, authUser || null);
 
-  if (isDisabled || !canPerformActions) return null;
+  if (isDisabled || !canPerformActions || !canCompleteOrConfirmOrders(authUser || null)) return null;
 
   const handleCompleteOrder = async () => {
     if (!orderId) return;

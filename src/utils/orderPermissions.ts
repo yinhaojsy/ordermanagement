@@ -30,3 +30,12 @@ export function canPerformOrderActions(order: Order, user: AuthResponse | null):
   // Creator or handler can perform actions
   return canModifyOrder(order, user);
 }
+
+/** Role may save orders, but completing or confirming them is blocked until another user approves. */
+export function orderRequiresApproval(user: AuthResponse | null): boolean {
+  return hasActionPermission(user, "requiresApproval");
+}
+
+export function canCompleteOrConfirmOrders(user: AuthResponse | null): boolean {
+  return Boolean(user) && !orderRequiresApproval(user);
+}

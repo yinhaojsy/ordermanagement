@@ -83,6 +83,8 @@ type Props = {
   isLedgerSwap: boolean;
   canDepositWithdraw?: boolean;
   onOpenLedgerEntry?: () => void;
+  canComplete?: boolean;
+  editLinesReady?: boolean;
 };
 
 const kindLabel = (k: UnifiedLineKind, t: (k: string) => string) => {
@@ -485,6 +487,8 @@ export default function NewOrderModal({
   setOrderMode,
   isLedgerSwap,
   canDepositWithdraw = false,
+  canComplete = true,
+  editLinesReady = true,
   onOpenLedgerEntry,
 }: Props) {
   const { t } = useTranslation();
@@ -508,9 +512,6 @@ export default function NewOrderModal({
       amount: "",
       accountId: "",
       file: null,
-      serverImagePath: undefined,
-      serverReceiptId: undefined,
-      serverPaymentId: undefined,
     });
   };
 
@@ -1277,21 +1278,23 @@ export default function NewOrderModal({
             {editingOrderStatus !== "completed" ? (
               <button
                 type="button"
-                disabled={isSaving}
+                disabled={isSaving || !editLinesReady}
                 onClick={onSave}
                 className="rounded-lg bg-amber-600 px-4 py-2 text-sm font-semibold text-white hover:bg-amber-700 disabled:opacity-50"
               >
                 {isSaving ? t("common.saving") : t("orders.saveOrder")}
               </button>
             ) : null}
-            <button
-              type="button"
-              disabled={isSaving}
-              onClick={onComplete}
-              className="rounded-lg bg-emerald-600 px-4 py-2 text-sm font-semibold text-white hover:bg-emerald-700 disabled:opacity-50"
-            >
-              {isSaving ? t("common.saving") : t("orders.completeOrder")}
-            </button>
+            {canComplete ? (
+              <button
+                type="button"
+                disabled={isSaving || !editLinesReady}
+                onClick={onComplete}
+                className="rounded-lg bg-emerald-600 px-4 py-2 text-sm font-semibold text-white hover:bg-emerald-700 disabled:opacity-50"
+              >
+                {isSaving ? t("common.saving") : t("orders.completeOrder")}
+              </button>
+            ) : null}
           </div>
         </form>
       </div>

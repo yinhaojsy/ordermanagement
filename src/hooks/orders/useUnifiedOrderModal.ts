@@ -11,6 +11,7 @@ import {
   orderUsesCustomerFunding,
   validateCofBalancesBeforeComplete,
 } from "../../utils/orders/cofBalanceValidation";
+import { canCompleteOrConfirmOrders } from "../../utils/orderPermissions";
 
 export type UnifiedLineKind = "receipt" | "payment" | "profit" | "service_charge";
 
@@ -67,6 +68,37 @@ function applyOrderModeToLine(line: UnifiedLine, orderMode: OrderModalMode): Uni
   return line;
 }
 
+function existingLineId(id: unknown): number | undefined {
+  const n = typeof id === "number" ? id : typeof id === "string" && id.trim() !== "" ? Number(id) : NaN;
+  return Number.isFinite(n) && n > 0 ? n : undefined;
+}
+
+function lineHasStoredImage(line: UnifiedLine): boolean {
+  const path = line.serverImagePath;
+  return Boolean(path && path !== "OTC_NO_IMAGE");
+}
+
+function existingFundingLineId(line: UnifiedLine): number | undefined {
+  if (line.kind === "receipt") return existingLineId(line.serverReceiptId);
+  if (line.kind === "payment") return existingLineId(line.serverPaymentId);
+  return undefined;
+}
+
+function editSaveBlockReason(editingOrderId: number | null, editLinesReady: boolean, lines: UnifiedLine[]): string | null {
+  if (editingOrderId && !editLinesReady) return "Order details are still loading.";
+  for (const line of lines) {
+    if (line.kind !== "receipt" && line.kind !== "payment") continue;
+    const existingId = existingFundingLineId(line);
+    if (existingId && (Number(line.amount) || 0) <= 0) {
+      return "An existing receipt or payment line has no amount. Enter the amount, or remove the line to delete it.";
+    }
+    if (lineHasStoredImage(line) && !existingId) {
+      return "This order is still loading its saved lines. Wait a moment and try again.";
+    }
+  }
+  return null;
+}
+
 function toDatetimeLocal(date: Date): string {
   const year = date.getFullYear();
   const month = String(date.getMonth() + 1).padStart(2, "0");
@@ -85,7 +117,9 @@ export function useUnifiedOrderModal(
   const [isOpen, setIsOpen] = useState(false);
   const [editingOrderId, setEditingOrderId] = useState<number | null>(null);
   const [isSaving, setIsSaving] = useState(false);
+  const [editLinesReady, setEditLinesReady] = useState(true);
   const isSubmittingRef = useRef(false);
+  const hydratedOrderIdRef = useRef<number | null>(null);
 
   const [customerName, setCustomerName] = useState("");
   const [fromCurrency, setFromCurrency] = useState("");
@@ -292,6 +326,8 @@ export function useUnifiedOrderModal(
     setSelectedTagIds([]);
     setShowTagPicker(false);
     setOrderDate(toDatetimeLocal(new Date()));
+    hydratedOrderIdRef.current = null;
+    setEditLinesReady(true);
   }, []);
 
   const closeModal = useCallback(() => {
@@ -304,6 +340,8 @@ export function useUnifiedOrderModal(
 
   useEffect(() => {
     if (!editingOrderId || !orderDetails?.order) return;
+    if (Number(orderDetails.order.id) !== Number(editingOrderId)) return;
+    if (hydratedOrderIdRef.current === editingOrderId) return;
     const order = orderDetails.order;
     setCustomerName(order.customerName || "");
     setFromCurrency(order.fromCurrency);
@@ -323,7 +361,7 @@ export function useUnifiedOrderModal(
         fundedFrom: r.fundedFrom === "customer_balance" ? "customer_balance" : "cash",
         file: null,
         serverImagePath: r.imagePath,
-        serverReceiptId: r.id,
+        serverReceiptId: existingLineId(r.id),
       });
     }
     for (const p of orderDetails.payments || []) {
@@ -335,7 +373,7 @@ export function useUnifiedOrderModal(
         fundedFrom: p.fundedFrom === "customer_balance" ? "customer_balance" : "cash",
         file: null,
         serverImagePath: p.imagePath,
-        serverPaymentId: p.id,
+        serverPaymentId: existingLineId(p.id),
       });
     }
     const scs = orderDetails.serviceCharges || [];
@@ -350,7 +388,7 @@ export function useUnifiedOrderModal(
         serviceChargePercent: "",
         serviceChargeCurrency: sc.currencyCode || "",
         fundedFrom: sc.fundedFrom === "customer_balance" ? "customer_balance" : "cash",
-        serverServiceChargeId: sc.id,
+        serverServiceChargeId: existingLineId(sc.id),
       });
     }
     if (nextLines.length === 0) {
@@ -382,6 +420,8 @@ export function useUnifiedOrderModal(
         setOrderDate(toDatetimeLocal(new Date()));
       }
     }
+    hydratedOrderIdRef.current = editingOrderId;
+    setEditLinesReady(true);
   }, [editingOrderId, orderDetails]);
 
   const addLineRow = useCallback(
@@ -492,7 +532,7 @@ export function useUnifiedOrderModal(
       if (amount <= 0) return [];
       return [
         {
-          id: line.serverReceiptId,
+          id: existingLineId(line.serverReceiptId),
           amount,
           accountId: line.accountId ? Number(line.accountId) : undefined,
           fundedFrom: line.fundedFrom ?? "cash",
@@ -505,7 +545,7 @@ export function useUnifiedOrderModal(
       if (amount <= 0) return [];
       return [
         {
-          id: line.serverPaymentId,
+          id: existingLineId(line.serverPaymentId),
           amount,
           accountId: line.accountId ? Number(line.accountId) : undefined,
           fundedFrom: line.fundedFrom ?? "cash",
@@ -551,8 +591,9 @@ export function useUnifiedOrderModal(
   const handleSave = async (e: FormEvent) => {
     e.preventDefault();
     if (isSaving || isSubmittingRef.current) return;
-    if (editingOrderId && !orderDetails?.order) {
-      alert("Order details are still loading.");
+    const editBlock = editSaveBlockReason(editingOrderId, editLinesReady, lines);
+    if (editBlock) {
+      alert(editBlock);
       return;
     }
     if (editingOrderId && orderDetails?.order?.status === "completed") {
@@ -580,8 +621,13 @@ export function useUnifiedOrderModal(
   const handleComplete = async (e: FormEvent) => {
     e.preventDefault();
     if (isSaving || isSubmittingRef.current) return;
-    if (editingOrderId && !orderDetails?.order) {
-      alert("Order details are still loading.");
+    if (!canCompleteOrConfirmOrders(authUser)) {
+      alert("This role can save orders, but completing or confirming them requires approval.");
+      return;
+    }
+    const editBlock = editSaveBlockReason(editingOrderId, editLinesReady, lines);
+    if (editBlock) {
+      alert(editBlock);
       return;
     }
     if (!customerName.trim() || !fromCurrency || !toCurrency) {
@@ -743,6 +789,7 @@ export function useUnifiedOrderModal(
 
   const openEdit = useCallback((orderId: number) => {
     resetForm();
+    setEditLinesReady(false);
     setEditingOrderId(orderId);
     setIsOpen(true);
   }, [resetForm]);
@@ -753,6 +800,7 @@ export function useUnifiedOrderModal(
     editingOrderId,
     setEditingOrderId,
     isSaving,
+    editLinesReady,
     customerName,
     setCustomerName,
     fromCurrency,

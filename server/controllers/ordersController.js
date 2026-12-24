@@ -11,7 +11,14 @@ import {
 import { getUserIdFromHeader } from "../utils/auth.js";
 import { suspendedHandlerBlock } from "../utils/userAuth.js";
 import { createNotification } from "../services/notification/notificationService.js";
-import { getUserPermissions, isAdmin, canModifyOrder, canEditAnyOrder, canPinOrders } from "../utils/orderPermissions.js";
+import {
+  getUserPermissions,
+  isAdmin,
+  canModifyOrder,
+  canEditAnyOrder,
+  canPinOrders,
+  rejectIfOrderRequiresApproval,
+} from "../utils/orderPermissions.js";
 import {
   getAllowedAccountIdsForUser,
   requireAccountAccess,
@@ -934,6 +941,10 @@ export const createOrder = async (req, res, next) => {
       return res.status(401).json({ message: "User ID is required" });
     }
 
+    if ((orderData.status || "saved") === "completed" || isImportRequest(req)) {
+      if (rejectIfOrderRequiresApproval(userId, res)) return;
+    }
+
     let resolvedCustomerId = orderData.customerId != null ? Number(orderData.customerId) : null;
     const rawName = orderData.customerName != null ? String(orderData.customerName).trim() : "";
     if ((!resolvedCustomerId || Number.isNaN(resolvedCustomerId)) && rawName) {
@@ -1819,6 +1830,10 @@ export const updateOrderStatus = async (req, res, next) => {
     // Check permissions for status changes
     if (!userId) {
       return res.status(401).json({ message: "User ID is required" });
+    }
+
+    if (status === "completed" && currentOrder.status !== "completed") {
+      if (rejectIfOrderRequiresApproval(userId, res)) return;
     }
 
     if (status === "cancelled" && currentOrder.status !== "cancelled") {
@@ -3283,6 +3298,7 @@ export const confirmReceipt = (req, res, next) => {
   try {
     const { receiptId } = req.params;
     const userId = getUserIdFromHeader(req);
+    if (rejectIfOrderRequiresApproval(userId, res)) return;
 
     // Check if receipt exists and is a draft
     const receipt = db.prepare("SELECT * FROM order_receipts WHERE id = ?;").get(receiptId);
@@ -3611,6 +3627,7 @@ export const confirmPayment = (req, res, next) => {
   try {
     const { paymentId } = req.params;
     const userId = getUserIdFromHeader(req);
+    if (rejectIfOrderRequiresApproval(userId, res)) return;
 
     // Check if payment exists and is a draft
     const payment = db.prepare("SELECT * FROM order_payments WHERE id = ?;").get(paymentId);
@@ -3860,6 +3877,8 @@ export const deleteProfit = (req, res, next) => {
 export const confirmProfit = (req, res, next) => {
   try {
     const { profitId } = req.params;
+    const userId = getUserIdFromHeader(req);
+    if (rejectIfOrderRequiresApproval(userId, res)) return;
 
     // Check if profit exists and is a draft
     const profit = db.prepare("SELECT * FROM order_profits WHERE id = ?;").get(profitId);
@@ -4087,6 +4106,7 @@ export const confirmServiceCharge = (req, res, next) => {
   try {
     const { serviceChargeId } = req.params;
     const userId = getUserIdFromHeader(req);
+    if (rejectIfOrderRequiresApproval(userId, res)) return;
 
     // Check if service charge exists and is a draft
     const serviceCharge = db.prepare("SELECT * FROM order_service_charges WHERE id = ?;").get(serviceChargeId);

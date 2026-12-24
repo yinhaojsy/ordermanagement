@@ -1,4 +1,5 @@
 import { db, resetDbInstance, dbPath, initDatabase, replaceDatabaseFromPath } from "../db.js";
+import { runInitialCustomerLedgerOrderSyncIfNeeded } from "../services/customerLedgerOrders.js";
 import fs from "fs";
 import path from "path";
 import {
@@ -44,16 +45,29 @@ const isZipBackupFile = (file) => {
   );
 };
 
+const syncLedgerAfterRestore = () => {
+  const ledgerSync = runInitialCustomerLedgerOrderSyncIfNeeded();
+  if (!ledgerSync.skipped) {
+    console.log(
+      `Customer ledger: restore sync built ${ledgerSync.ordersProcessed} order(s) for ${ledgerSync.customersUpdated} customer(s)`,
+    );
+  }
+};
+
 const restoreDatabaseFromFile = (sourcePath) => {
   replaceDatabaseFromPath(sourcePath);
+  syncLedgerAfterRestore();
 };
 
 const rollbackDatabaseFromSafety = (safetyBackupPath) => {
   if (!fs.existsSync(safetyBackupPath)) {
     resetDbInstance();
+    initDatabase();
+    syncLedgerAfterRestore();
     return;
   }
   replaceDatabaseFromPath(safetyBackupPath);
+  syncLedgerAfterRestore();
 };
 
 const parseIncludeFilesFlag = (value) => value === true || value === "true";
@@ -584,6 +598,7 @@ export const restoreSafetyBackup = (req, res, next) => {
     }
     
     replaceDatabaseFromPath(target);
+    syncLedgerAfterRestore();
 
     res.json({
       message: "Database restored from safety backup",

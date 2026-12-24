@@ -45,7 +45,7 @@ export const removeWalSidecars = (mainDbPath = dbPath) => {
   }
 };
 
-/** Close connection, replace app.db, clear WAL files, reopen. */
+/** Close connection, replace app.db, clear WAL files, reopen, then apply current schema. */
 export const replaceDatabaseFromPath = (sourcePath) => {
   try {
     if (db && typeof db.close === "function") {
@@ -63,6 +63,8 @@ export const replaceDatabaseFromPath = (sourcePath) => {
   if (status !== "ok") {
     throw new Error(`Restored database failed integrity check: ${status}`);
   }
+  // Older backups may predate columns the running app expects (e.g. users.tokenVersion).
+  initDatabase();
   return db;
 };
 

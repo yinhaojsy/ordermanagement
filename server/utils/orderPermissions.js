@@ -72,3 +72,22 @@ export function canPinOrders(userPermissions) {
   }
   return userPermissions.actions.pinOrders === true;
 }
+
+export const ORDER_APPROVAL_REQUIRED_MESSAGE =
+  "This role can save orders, but completing or confirming them requires approval.";
+
+/** Restriction flag: role may create/save orders but cannot post balances. */
+export function orderRequiresApproval(userPermissions) {
+  return Boolean(userPermissions?.actions?.requiresApproval);
+}
+
+/**
+ * If the user's role has Requires Approval, send 403 and return true.
+ * Callers should return immediately when this returns true.
+ */
+export function rejectIfOrderRequiresApproval(userId, res) {
+  if (!userId) return false;
+  if (!orderRequiresApproval(getUserPermissions(userId))) return false;
+  res.status(403).json({ message: ORDER_APPROVAL_REQUIRED_MESSAGE });
+  return true;
+}

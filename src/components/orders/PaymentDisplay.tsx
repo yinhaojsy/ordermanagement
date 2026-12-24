@@ -10,6 +10,7 @@ interface PaymentDisplayProps {
   onViewPdf: (dataUri: string) => void;
   canReplaceDraftUpload?: boolean;
   onReplaceUploadedFile?: (file: File) => Promise<void>;
+  canConfirm?: boolean;
   t: (key: string) => string | undefined;
 }
 
@@ -22,6 +23,7 @@ export const PaymentDisplay: React.FC<PaymentDisplayProps> = ({
   onViewPdf,
   canReplaceDraftUpload = false,
   onReplaceUploadedFile,
+  canConfirm = true,
   t,
 }) => {
   const replaceInputRef = useRef<HTMLInputElement>(null);
@@ -72,23 +74,25 @@ export const PaymentDisplay: React.FC<PaymentDisplayProps> = ({
                 </button>
               </>
             ) : null}
-            <button
-              type="button"
-              onClick={async () => {
-                if (window.confirm(t("orders.confirmPaymentQuestion"))) {
-                  try {
-                    await onConfirm(payment.id);
-                  } catch (error: any) {
-                    console.error("Error confirming payment:", error);
-                    const errorMessage = error?.data?.message || error?.message || t("orders.failedToConfirmPayment");
-                    alert(errorMessage);
+            {canConfirm ? (
+              <button
+                type="button"
+                onClick={async () => {
+                  if (window.confirm(t("orders.confirmPaymentQuestion"))) {
+                    try {
+                      await onConfirm(payment.id);
+                    } catch (error: any) {
+                      console.error("Error confirming payment:", error);
+                      const errorMessage = error?.data?.message || error?.message || t("orders.failedToConfirmPayment");
+                      alert(errorMessage);
+                    }
                   }
-                }
-              }}
-              className="px-3 py-1 text-xs font-medium text-white bg-green-600 rounded hover:bg-green-700 transition-colors"
-            >
-              {t("common.confirm")}
-            </button>
+                }}
+                className="px-3 py-1 text-xs font-medium text-white bg-green-600 rounded hover:bg-green-700 transition-colors"
+              >
+                {t("common.confirm")}
+              </button>
+            ) : null}
             <button
               type="button"
               onClick={async () => {

@@ -68,6 +68,7 @@ import {
 } from "../services/api";
 import { useAppSelector } from "../app/hooks";
 import { hasActionPermission } from "../utils/permissions";
+import { canCompleteOrConfirmOrders, orderRequiresApproval } from "../utils/orderPermissions";
 import { canCreateLedgerDepositWithdraw } from "../utils/customerPermissions";
 import type { Order } from "../types";
 import { formatDate } from "../utils/format";
@@ -92,6 +93,8 @@ export default function OrdersPage() {
   const location = useLocation();
   const authUser = useAppSelector((s) => s.auth.user);
   const canPinOrders = hasActionPermission(authUser, "pinOrders");
+  const canCompleteOrders = canCompleteOrConfirmOrders(authUser);
+  const requiresApproval = orderRequiresApproval(authUser);
   // Get initial filters from location state
   const initialFilters = useMemo(() => {
     const state = location.state as { initialFilters?: Partial<import("../types/orders").OrderFilters> } | null;
@@ -532,6 +535,7 @@ export default function OrdersPage() {
                   </div>
                   {profit.status === 'draft' && (
                     <div className="flex gap-2">
+                      {canCompleteOrders && (
                       <button
                         type="button"
                         onClick={async () => {
@@ -549,6 +553,7 @@ export default function OrdersPage() {
                       >
                         {t("common.confirm")}
                       </button>
+                      )}
                       <button
                         type="button"
                         onClick={async () => {
@@ -608,6 +613,7 @@ export default function OrdersPage() {
                   </div>
                   {serviceCharge.status === 'draft' && (
                     <div className="flex gap-2">
+                      {canCompleteOrders && (
                       <button
                         type="button"
                         onClick={async () => {
@@ -625,6 +631,7 @@ export default function OrdersPage() {
                       >
                         {t("common.confirm")}
                       </button>
+                      )}
                       <button
                         type="button"
                         onClick={async () => {
@@ -1137,8 +1144,7 @@ export default function OrdersPage() {
     setSelectedTagIds([]);
   }, []);
 
-  const canActOnOrders = Boolean(authUser);
-  const canCancelOrder = canActOnOrders;
+  const canCancelOrder = hasActionPermission(authUser, "cancelOrder");
   const canDeleteOrder = hasActionPermission(authUser, "deleteOrder");
   const canDeleteManyOrders = hasActionPermission(authUser, "deleteManyOrders");
   const canEditAnyOrder = hasActionPermission(authUser, "editAnyOrder");
@@ -1338,6 +1344,7 @@ export default function OrdersPage() {
         actions={
           <div className="flex flex-wrap items-center gap-3">
             {isLoading ? t("common.loading") : `${totalOrders} ${t("orders.orders")}`}
+            {!requiresApproval && (
             <div className="flex rounded-lg border border-slate-200 bg-slate-50 p-0.5 text-sm font-semibold">
               <button
                 type="button"
@@ -1358,6 +1365,7 @@ export default function OrdersPage() {
                 {t("orders.tabBatch")}
               </button>
             </div>
+            )}
             {hasActionPermission(authUser, "createOrder") && (
               <button
                 type="button"
@@ -1418,7 +1426,7 @@ export default function OrdersPage() {
                     : t("orders.addTag")}
               </button>
             )}
-            {hasActionPermission(authUser, "importOrder") && (
+            {hasActionPermission(authUser, "importOrder") && !requiresApproval && (
               <button
                 onClick={() => setImportModalOpen(true)}
                 className="rounded-lg border border-slate-300 px-4 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50 transition-colors flex items-center gap-2"
@@ -1457,7 +1465,7 @@ export default function OrdersPage() {
           </div>
         }
       >
-        {ordersPageTab === "list" ? (
+        {ordersPageTab === "list" || requiresApproval ? (
           <>
             <OrdersFilters
               filters={filters}
@@ -1574,6 +1582,7 @@ export default function OrdersPage() {
       <NewOrderModal
         isOpen={unifiedOrder.isOpen}
         isSaving={unifiedOrder.isSaving}
+        editLinesReady={unifiedOrder.editLinesReady}
         editingOrderId={unifiedOrder.editingOrderId}
         customerName={unifiedOrder.customerName}
         setCustomerName={unifiedOrder.setCustomerName}
@@ -1633,6 +1642,7 @@ export default function OrdersPage() {
         viewerModal={newOrderViewerModal}
         setViewerModal={setNewOrderViewerModal}
         canDepositWithdraw={canDepositWithdraw}
+        canComplete={canCompleteOrders}
         onOpenLedgerEntry={() => setLedgerEntryModal({ open: true, type: "credit" })}
       />
 

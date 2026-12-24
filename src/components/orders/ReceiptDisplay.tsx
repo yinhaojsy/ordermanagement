@@ -11,6 +11,7 @@ interface ReceiptDisplayProps {
   /** When set with a draft receipt that already has a file, shows Replace (PUT receipt with new file). */
   canReplaceDraftUpload?: boolean;
   onReplaceUploadedFile?: (file: File) => Promise<void>;
+  canConfirm?: boolean;
   t: (key: string) => string | undefined;
 }
 
@@ -23,6 +24,7 @@ export const ReceiptDisplay: React.FC<ReceiptDisplayProps> = ({
   onViewPdf,
   canReplaceDraftUpload = false,
   onReplaceUploadedFile,
+  canConfirm = true,
   t,
 }) => {
   const replaceInputRef = useRef<HTMLInputElement>(null);
@@ -73,23 +75,25 @@ export const ReceiptDisplay: React.FC<ReceiptDisplayProps> = ({
                 </button>
               </>
             ) : null}
-            <button
-              type="button"
-              onClick={async () => {
-                if (window.confirm(t("orders.confirmReceiptQuestion"))) {
-                  try {
-                    await onConfirm(receipt.id);
-                  } catch (error: any) {
-                    console.error("Error confirming receipt:", error);
-                    const errorMessage = error?.data?.message || error?.message || t("orders.failedToConfirmReceipt");
-                    alert(errorMessage);
+            {canConfirm ? (
+              <button
+                type="button"
+                onClick={async () => {
+                  if (window.confirm(t("orders.confirmReceiptQuestion"))) {
+                    try {
+                      await onConfirm(receipt.id);
+                    } catch (error: any) {
+                      console.error("Error confirming receipt:", error);
+                      const errorMessage = error?.data?.message || error?.message || t("orders.failedToConfirmReceipt");
+                      alert(errorMessage);
+                    }
                   }
-                }
-              }}
-              className="px-3 py-1 text-xs font-medium text-white bg-green-600 rounded hover:bg-green-700 transition-colors"
-            >
-              {t("common.confirm")}
-            </button>
+                }}
+                className="px-3 py-1 text-xs font-medium text-white bg-green-600 rounded hover:bg-green-700 transition-colors"
+              >
+                {t("common.confirm")}
+              </button>
+            ) : null}
             <button
               type="button"
               onClick={async () => {

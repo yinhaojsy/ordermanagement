@@ -9,7 +9,13 @@ import {
 import { getUserIdFromHeader } from "../utils/auth.js";
 import { suspendedHandlerBlock } from "../utils/userAuth.js";
 import { createNotification } from "./notification/notificationService.js";
-import { getUserPermissions, isAdmin, canEditAnyOrder } from "../utils/orderPermissions.js";
+import {
+  getUserPermissions,
+  isAdmin,
+  canEditAnyOrder,
+  orderRequiresApproval,
+  ORDER_APPROVAL_REQUIRED_MESSAGE,
+} from "../utils/orderPermissions.js";
 import { isAccountAllowedForUser } from "../utils/accountAccess.js";
 import { scheduleCacheSync } from "./cacheSyncBroadcast.js";
 import { isAccountDormant } from "../utils/accountDormant.js";
@@ -166,6 +172,22 @@ function rememberFile(path, bucket) {
   bucket.push(normalizeStoredImagePath(path) || path);
 }
 
+/** Keep the file if any receipt or payment row still points at it. */
+function imagePathStillUsed(filePath) {
+  const relative = normalizeStoredImagePath(filePath);
+  if (!relative || relative === "OTC_NO_IMAGE" || String(relative).startsWith("data:")) return true;
+  const rows = db
+    .prepare(
+      `SELECT imagePath FROM order_receipts
+       WHERE imagePath IS NOT NULL AND imagePath != '' AND imagePath != 'OTC_NO_IMAGE'
+       UNION ALL
+       SELECT imagePath FROM order_payments
+       WHERE imagePath IS NOT NULL AND imagePath != '' AND imagePath != 'OTC_NO_IMAGE';`,
+    )
+    .all();
+  return rows.some((row) => normalizeStoredImagePath(row.imagePath) === relative);
+}
+
 /**
  * Create or update an order, its tags, receipts, payments, and service charges in one transaction.
  * Profits are left as they are. Unchanged lines are not rewritten.
@@ -179,6 +201,7 @@ export function runOrderCommit({ userId, payload, filesByKey }) {
     )();
     for (const path of filesToDelete) {
       try {
+        if (imagePathStillUsed(path)) continue;
         deleteFile(path);
       } catch (error) {
         console.error("[orderCommit] file delete failed:", error);
@@ -211,6 +234,10 @@ function commitInTransaction({ userId, payload, filesByKey, createdFiles, filesT
 
   if (!existingId && !isAdmin(permissions) && !permissions?.actions?.createOrder) {
     fail(403, "You do not have permission to create orders");
+  }
+
+  if (targetStatus === "completed" && orderRequiresApproval(permissions)) {
+    fail(403, ORDER_APPROVAL_REQUIRED_MESSAGE);
   }
 
   const customerId = resolveCustomerId(payload, existingId);
