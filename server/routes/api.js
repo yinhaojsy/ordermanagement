@@ -85,6 +85,11 @@ import {
 } from "../controllers/rolesController.js";
 import { commitOrder } from "../services/orderCommit.js";
 import {
+  createAgentDraftOrder,
+  getAgentDraftOrder,
+  listAgentOrderLookups,
+} from "../controllers/agentOrdersController.js";
+import {
   listOrders,
   exportOrders,
   getPinnedOrderIds,
@@ -446,6 +451,24 @@ protectedRouter.post("/roles", requireAdmin, createRole);
 protectedRouter.put("/roles/:id", requireAdmin, updateRole);
 protectedRouter.post("/roles/:id/force-logout", requireAdmin, forceLogoutUsersByRole);
 protectedRouter.delete("/roles/:id", requireAdmin, deleteRole);
+
+function uploadAgentOrderFiles(req, res, next) {
+  const contentType = String(req.headers["content-type"] || "");
+  if (contentType.includes("multipart/form-data")) {
+    return upload.any()(req, res, next);
+  }
+  next();
+}
+
+protectedRouter.get("/agent/orders/lookups", section("orders"), action("createOrder"), listAgentOrderLookups);
+protectedRouter.post(
+  "/agent/orders",
+  section("orders"),
+  action("createOrder"),
+  uploadAgentOrderFiles,
+  createAgentDraftOrder,
+);
+protectedRouter.get("/agent/orders/:id", section("orders"), getAgentDraftOrder);
 
 protectedRouter.get("/orders", section("orders"), listOrders);
 protectedRouter.get("/orders/profit-total", section("orders"), getOrderProfitTotal);
